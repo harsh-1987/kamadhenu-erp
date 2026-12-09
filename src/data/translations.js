@@ -1,5 +1,5 @@
 // src/translations.js
-import { RATECARD } from './config/pricing';
+import { RATECARD } from '../config/pricing';
 
 export const PLAN_LIMITS = RATECARD.IN.plans;
 
