@@ -1,3 +1,4 @@
+// src/components/LoginModal.jsx
 import React, { useState } from 'react';
 import { KeyRound, ArrowLeft, LogIn } from 'lucide-react';
 
@@ -8,7 +9,7 @@ export default function LoginModal({
   onCancel,
   cardClass,
   inputClass,
-  showToast
+  showToast,
 }) {
   const [phoneInput, setPhoneInput] = useState('');
   const [roleType, setRoleType] = useState('ADMIN'); // 'ADMIN' or 'WORKER'
@@ -44,14 +45,14 @@ export default function LoginModal({
 
     const expectedPin =
       roleType === 'ADMIN'
-        ? (matchedFarm.pin || '1234')
-        : (matchedFarm.workerPin || matchedFarm.pin || '0000');
+        ? matchedFarm.pin || '1234'
+        : matchedFarm.worker_pin || matchedFarm.workerPin || matchedFarm.pin || '0000';
 
     if (pinInput !== expectedPin) {
       showToast?.(`❌ Incorrect ${roleType === 'ADMIN' ? 'Owner' : 'Worker'} PIN!`);
       return;
     }
-    console.log('LOGIN MATCHED:', matchedFarm, roleType);
+
     onLoginSuccess(matchedFarm, roleType);
   };
 
@@ -78,7 +79,6 @@ export default function LoginModal({
         </div>
 
         <form onSubmit={handleLoginSubmit} className="space-y-4 text-sm">
-          {/* Role Selector */}
           <div className="grid grid-cols-2 gap-2 text-xs font-bold">
             <button
               type="button"
@@ -110,7 +110,6 @@ export default function LoginModal({
             </button>
           </div>
 
-          {/* Mobile Number (+91) */}
           <div>
             <label className="block text-xs font-bold mb-1">Registered Mobile Number *</label>
             <div className="flex">
@@ -129,7 +128,6 @@ export default function LoginModal({
             </div>
           </div>
 
-          {/* 4-Digit PIN */}
           <div>
             <label className="block text-xs font-bold mb-1 flex items-center gap-1">
               <KeyRound size={13} className="text-emerald-400" />

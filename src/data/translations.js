@@ -1,3 +1,8 @@
+// src/translations.js
+import { RATECARD } from './config/pricing';
+
+export const PLAN_LIMITS = RATECARD.IN.plans;
+
 export const translations = {
   en: {
     brand: "KamadhenuERP",
@@ -70,6 +75,18 @@ export const translations = {
     feedDry: 'Dry Fodder (Bhusa)',
     feedConc: 'Cattle Feed Concentrate',
     feedMineral: 'Mineral Mixture',
+    // Cattle Breeding & Lactation History
+    cattleHistoryTitle: 'Pregnancy & Lactation History',
+    pregnantDate: 'Pregnant Date',
+    sireOrBull: 'Sire / Bull / Semen ID',
+    breedingMethod: 'Method (AI / Natural)',
+    inseminationAttempts: 'Insemination Attempts',
+    calvingDate: 'Calving Date',
+    calfGender: 'Calf Gender',
+    milkingDays: 'Milking Days',
+    totalMilkLiters: 'Cycle Total Milk (L)',
+    maxDailyYield: 'Max / Peak Yield (L/day)',
+    dryPeriodDays: 'Dry Period (Days)',
   },
   hi: {
     brand: "कामधेनु ERP",
@@ -142,14 +159,19 @@ export const translations = {
     feedDry: 'सूखा चारा (भूसा)',
     feedConc: 'पशु दाना / कंसंट्रेट',
     feedMineral: 'मिनरल मिक्सचर',
+    // गर्भधारण व दूध चक्र इतिहास
+    cattleHistoryTitle: 'गर्भधारण व दूध चक्र इतिहास',
+    pregnantDate: 'गर्भधारण की तारीख',
+    sireOrBull: 'सांड / सीमन ID',
+    breedingMethod: 'विधि (AI / प्राकृतिक)',
+    inseminationAttempts: 'इंसेमिनेशन प्रयास',
+    calvingDate: 'बच्चा होने की तारीख',
+    calfGender: 'बछड़े/बछिया का लिंग',
+    milkingDays: 'दूध देने के दिन',
+    totalMilkLiters: 'चक्र का कुल दूध (लीटर)',
+    maxDailyYield: 'अधिकतम दैनिक दूध (लीटर/दिन)',
+    dryPeriodDays: 'ड्राई पीरियड (दिन)',
   }
-};
-
-export const PLAN_LIMITS = {
-  FREE: { name: 'FREE', price: 0, maxCows: 3, maxStaff: 0, marketplace: false, valueAdd: false, pAndL: false },
-  STARTER: { name: 'STARTER', price: 249, maxCows: 7, maxStaff: 2, marketplace: true, valueAdd: false, pAndL: false },
-  GROWTH: { name: 'GROWTH', price: 499, maxCows: 20, maxStaff: 999, marketplace: true, valueAdd: true, pAndL: true },
-  ENTERPRISE: { name: 'ENTERPRISE', price: 999, maxCows: 9999, maxStaff: 9999, marketplace: true, valueAdd: true, pAndL: true }
 };
 
 export const INITIAL_FARMS = [
@@ -162,13 +184,65 @@ export const INITIAL_FARMS = [
     location: 'Raipur, Chhattisgarh',
     plan: 'GROWTH',
     pin: '1234',
+    worker_pin: '0000',
     joinedDate: '2026-10-15',
     status: 'Active',
     cows: [
-      { id: 101, tag: 'GW-101', name: 'Ganga', breed: 'Gir', purchasePrice: 50000, dailyYield: 11, inMarketplace: true, showPrice: true, askingPrice: 58000 },
-      { id: 102, tag: 'GW-102', name: 'Yamuna', breed: 'Gir', purchasePrice: 50000, dailyYield: 12, inMarketplace: true, showPrice: true, askingPrice: 62000 },
-      { id: 103, tag: 'GW-103', name: 'Nandini', breed: 'Sahiwal', purchasePrice: 48000, dailyYield: 10, inMarketplace: true, showPrice: false, askingPrice: 52000 }
-    ]
+      {
+        id: 101,
+        tag: 'GW-101',
+        name: 'Ganga',
+        breed: 'Gir',
+        purchasePrice: 50000,
+        dailyYield: 11,
+        inMarketplace: true,
+        showPrice: true,
+        askingPrice: 58000,
+        lactationHistory: [
+          {
+            id: 'cyc-101-1',
+            cycleNumber: 1,
+            pregnantDate: '2025-01-10',
+            sireOrBull: 'GIR-BULL-09',
+            breedingMethod: 'AI',
+            inseminationAttempts: 2,
+            calvingDate: '2025-10-18',
+            calfGender: 'Female',
+            calfTag: 'GW-101-C1',
+            milkingDays: 290,
+            totalMilkLiters: 2850,
+            maxDailyYieldLiters: 13.5,
+            dryPeriodDays: 60,
+            status: 'Active Milking',
+            notes: 'Healthy first calf, smooth calving',
+          },
+        ],
+      },
+      {
+        id: 102,
+        tag: 'GW-102',
+        name: 'Yamuna',
+        breed: 'Gir',
+        purchasePrice: 50000,
+        dailyYield: 12,
+        inMarketplace: true,
+        showPrice: true,
+        askingPrice: 62000,
+        lactationHistory: [],
+      },
+      {
+        id: 103,
+        tag: 'GW-103',
+        name: 'Nandini',
+        breed: 'Sahiwal',
+        purchasePrice: 48000,
+        dailyYield: 10,
+        inMarketplace: true,
+        showPrice: false,
+        askingPrice: 52000,
+        lactationHistory: [],
+      },
+    ],
   },
   {
     id: 'farm-2',
@@ -179,14 +253,15 @@ export const INITIAL_FARMS = [
     location: 'Durg, Chhattisgarh',
     plan: 'STARTER',
     pin: '4321',
+    worker_pin: '0000',
     joinedDate: '2026-11-02',
     status: 'Active',
     cows: [
-      { id: 201, tag: 'NA-01', name: 'Kapila', breed: 'Sahiwal', purchasePrice: 45000, dailyYield: 10, inMarketplace: true, showPrice: true, askingPrice: 49000 },
-      { id: 202, tag: 'NA-02', name: 'Surabhi', breed: 'Sahiwal', purchasePrice: 46000, dailyYield: 11, inMarketplace: true, showPrice: true, askingPrice: 51000 },
-      { id: 203, tag: 'NA-03', name: 'Kaveri', breed: 'Desi', purchasePrice: 28000, dailyYield: 6, inMarketplace: true, showPrice: false, askingPrice: 32000 },
-      { id: 204, tag: 'NA-04', name: 'Kali', breed: 'Murrah Buffalo', purchasePrice: 75000, dailyYield: 14, inMarketplace: true, showPrice: false, askingPrice: 82000 }
-    ]
+      { id: 201, tag: 'NA-01', name: 'Kapila', breed: 'Sahiwal', purchasePrice: 45000, dailyYield: 10, inMarketplace: true, showPrice: true, askingPrice: 49000, lactationHistory: [] },
+      { id: 202, tag: 'NA-02', name: 'Surabhi', breed: 'Sahiwal', purchasePrice: 46000, dailyYield: 11, inMarketplace: true, showPrice: true, askingPrice: 51000, lactationHistory: [] },
+      { id: 203, tag: 'NA-03', name: 'Kaveri', breed: 'Desi', purchasePrice: 28000, dailyYield: 6, inMarketplace: true, showPrice: false, askingPrice: 32000, lactationHistory: [] },
+      { id: 204, tag: 'NA-04', name: 'Kali', breed: 'Murrah Buffalo', purchasePrice: 75000, dailyYield: 14, inMarketplace: true, showPrice: false, askingPrice: 82000, lactationHistory: [] },
+    ],
   },
   {
     id: 'farm-3',
@@ -197,11 +272,12 @@ export const INITIAL_FARMS = [
     location: 'Bilaspur, Chhattisgarh',
     plan: 'ENTERPRISE',
     pin: '1111',
+    worker_pin: '0000',
     joinedDate: '2026-11-10',
     status: 'Active',
     cows: [
-      { id: 301, tag: 'BO-11', name: 'Radha', breed: 'Gir', purchasePrice: 55000, dailyYield: 13, inMarketplace: true, showPrice: true, askingPrice: 65000 },
-      { id: 302, tag: 'BO-12', name: 'Lakshmi', breed: 'Tharparkar', purchasePrice: 52000, dailyYield: 11, inMarketplace: true, showPrice: false, askingPrice: 56000 }
-    ]
-  }
+      { id: 301, tag: 'BO-11', name: 'Radha', breed: 'Gir', purchasePrice: 55000, dailyYield: 13, inMarketplace: true, showPrice: true, askingPrice: 65000, lactationHistory: [] },
+      { id: 302, tag: 'BO-12', name: 'Lakshmi', breed: 'Tharparkar', purchasePrice: 52000, dailyYield: 11, inMarketplace: true, showPrice: false, askingPrice: 56000, lactationHistory: [] },
+    ],
+  },
 ];
