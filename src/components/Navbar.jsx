@@ -1,9 +1,9 @@
 import React from 'react';
-import { Globe, Sun, Moon, Trees, Shield, LogIn } from 'lucide-react';
+import { Globe, Sun, Moon, Trees, Shield, LogIn, LogOut } from 'lucide-react';
 
 export default function Navbar({
   t, lang, setLang, theme, setTheme,
-  currentView, setCurrentView, activeFarm
+  currentView, setCurrentView, activeFarm, loginRole, onLogout
 }) {
   const cycleTheme = () => {
     if (theme === 'dark') setTheme('light');
@@ -77,29 +77,46 @@ export default function Navbar({
           <Shield size={14} />
           <span>{t.superAdminBtn}</span>
         </button>
+          {/* Auth / Logout CTA */}
+          {currentView === 'app' || Boolean(loginRole) ? (
+            <button
+              type="button"
+              onClick={() => {
+                if (typeof onLogout === "function") {
+                  onLogout();
+                } else {
+                  setCurrentView('landing');
+                }
+              }}
+              className="px-4 py-1.5 rounded-xl border border-rose-500/50 text-rose-400 hover:bg-rose-500/10 text-xs font-black flex items-center gap-1.5 transition"
+            >
+              <LogOut size={14} />
+              <span>{t.logoutBtn || 'Logout'}</span>
+            </button>
+          ) : (
+            <>
+              {currentView !== 'login' && (
+                <button
+                  type="button"
+                  onClick={() => setCurrentView('login')}
+                  className="px-4 py-1.5 rounded-xl border border-emerald-500/50 text-emerald-400 hover:bg-emerald-500/10 text-xs font-black flex items-center gap-1.5 transition"
+                >
+                  <LogIn size={14} />
+                  <span>{t.loginBtn || 'Login'}</span>
+                </button>
+              )}
 
-        {/* Login CTA */}
-        {currentView !== 'login' && (
-          <button
-            type="button"
-            onClick={() => setCurrentView('login')}
-            className="px-4 py-1.5 rounded-xl border border-emerald-500/50 text-emerald-400 hover:bg-emerald-500/10 text-xs font-black flex items-center gap-1.5 transition"
-          >
-            <LogIn size={14} />
-            <span>{t.loginBtn || 'Login'}</span>
-          </button>
-        )}
-
-        {/* Enroll CTA */}
-        {currentView !== 'register' && (
-          <button
-            type="button"
-            onClick={() => setCurrentView('register')}
-            className="bg-emerald-600 hover:bg-emerald-500 text-white font-bold px-4 py-1.5 rounded-xl text-xs shadow-lg transition"
-          >
-            + {t.enrollBtn}
-          </button>
-        )}
+              {currentView !== 'register' && (
+                <button
+                  type="button"
+                  onClick={() => setCurrentView('register')}
+                  className="bg-emerald-600 hover:bg-emerald-500 text-white font-bold px-4 py-1.5 rounded-xl text-xs shadow-lg transition"
+                >
+                  + {t.enrollBtn}
+                </button>
+              )}
+            </>
+          )}
       </div>
     </header>
   );

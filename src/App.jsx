@@ -18,7 +18,7 @@ import LoginModal from './components/LoginModal';
 export default function App() {
   const [lang, setLang] = useState('en');
   const [theme, setTheme] = useState('dark');
-  const [currentView, setCurrentView] = useState('landing');
+  const [currentView, setCurrentView] = useState(() => localStorage.getItem('kamadhenu_current_view') || 'landing');
   const [selectedPlanForReg, setSelectedPlanForReg] = useState('GROWTH');
   const [toast, setToast] = useState('');
 
@@ -38,7 +38,7 @@ export default function App() {
   const [activeFarmId, setActiveFarmId] = useState(() => {
     return localStorage.getItem('kamadhenu_active_farm_id') || INITIAL_FARMS[0].id;
   });
-  const [loginRole, setLoginRole] = useState(null);
+  const [loginRole, setLoginRole] = useState(() => localStorage.getItem('kamadhenu_login_role') || null);
 
   useEffect(() => {
     localStorage.setItem('kamadhenu_multi_farms_v2', JSON.stringify(farms));
@@ -47,6 +47,21 @@ export default function App() {
   useEffect(() => {
     localStorage.setItem('kamadhenu_active_farm_id', activeFarmId);
   }, [activeFarmId]);
+
+
+  useEffect(() => {
+    if (currentView) {
+      localStorage.setItem('kamadhenu_current_view', currentView);
+    }
+  }, [currentView]);
+
+  useEffect(() => {
+    if (loginRole) {
+      localStorage.setItem('kamadhenu_login_role', loginRole);
+    } else {
+      localStorage.removeItem('kamadhenu_login_role');
+    }
+  }, [loginRole]);
 
   // Connecting to distributed network DB forms
   useEffect(() => {
@@ -101,6 +116,14 @@ export default function App() {
       ? 'bg-[#031712] border-emerald-700 text-emerald-50'
       : 'bg-slate-900 border-slate-700 text-white';
 
+  const handleLogout = () => {
+    setLoginRole(null);
+    setCurrentView('landing');
+    localStorage.removeItem('kamadhenu_login_role');
+    localStorage.setItem('kamadhenu_current_view', 'landing');
+    showToast('Logged out successfully.');
+  };
+
   const handleFarmRegistered = (newFarm) => {
     const farmWithRegion = {
       ...newFarm,
@@ -109,6 +132,7 @@ export default function App() {
     };
     setFarms([farmWithRegion, ...farms]);
     setActiveFarmId(farmWithRegion.id);
+    setLoginRole('OWNER');
     setCurrentView('app');
     showToast(`${farmWithRegion.name} enrolled on ${farmWithRegion.plan} Plan!`);
     syncFarmToDb(farmWithRegion);
@@ -201,6 +225,8 @@ export default function App() {
         currentView={currentView}
         setCurrentView={setCurrentView}
         activeFarm={activeFarm}
+          loginRole={loginRole}
+          onLogout={handleLogout}
       />
 
       {currentView === 'landing' && (
