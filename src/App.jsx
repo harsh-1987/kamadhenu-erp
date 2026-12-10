@@ -397,7 +397,8 @@ export default function App() {
             onAddCattleCycle={handleAddCattleCycle}
             ratecard={activeRatecard}
             t={t}
-            initialRole={loginRole || 'OWNER'}
+            initialRole={loginRole}
+          onRoleChange={(nextRole) => setLoginRole(nextRole)}
             cardClass={cardClass}
             inputClass={inputClass}
             showToast={showToast}

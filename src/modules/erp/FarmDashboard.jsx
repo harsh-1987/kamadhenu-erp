@@ -7,7 +7,8 @@ import { PLAN_LIMITS } from '../../data/translations';
 import FeedAdvisor from './FeedAdvisor';
 
 export default function FarmDashboard({
-  activeFarm, updateFarmCows, t, initialRole = null,cardClass, inputClass, showToast, onUpgradePlan
+  activeFarm, updateFarmCows, t, initialRole = null,
+  onRoleChange = null,cardClass, inputClass, showToast, onUpgradePlan
 }) {
   const planRules = PLAN_LIMITS[activeFarm.plan] || PLAN_LIMITS.FREE;
   const isPaidPlan = activeFarm.plan !== 'FREE';
@@ -33,8 +34,15 @@ export default function FarmDashboard({
   const [newAdminPin, setNewAdminPin] = useState('');
   const [newWorkerPin, setNewWorkerPin] = useState('');
 
+  const normalizeRole = (r) => {
+    if (!r) return null;
+    const u = String(r).toUpperCase();
+    if (u === "WORKER" || u === "EMPLOYEE" || u === "STAFF") return "WORKER";
+    if (u === "OWNER" || u === "ADMIN") return "ADMIN";
+    return r;
+  };
   const [activeTab, setActiveTab] = useState('dashboard');
-  const [authRole, setAuthRole] = useState( initialRole || (isPaidPlan ? null : 'ADMIN'));
+  const [authRole, setAuthRole] = useState(() => normalizeRole(initialRole) || (isPaidPlan ? null : 'ADMIN'));
   useEffect(() => {
     setCurrentAdminPin(activeFarm.pin || '1234');
     setCurrentWorkerPin(activeFarm.workerPin || '0000');
@@ -75,6 +83,7 @@ export default function FarmDashboard({
 
     if (loginPinInput === expectedPin) {
       setAuthRole(loginRoleSelect);
+        if (typeof onRoleChange === 'function') onRoleChange(loginRoleSelect);
       setFailedAttempts(0);
       setLoginPinInput('');
       setActiveTab(loginRoleSelect === 'WORKER' ? 'ops' : 'dashboard');
@@ -484,7 +493,9 @@ export default function FarmDashboard({
         <div className="flex items-center gap-2">
           {isPaidPlan && (
             <button
-              onClick={() => { setAuthRole(null); setIsUnlocked(false); }}
+              onClick={() => {
+                  setAuthRole(null);
+                  if (typeof onRoleChange === 'function') onRoleChange(null); setIsUnlocked(false); }}
               className="bg-slate-700 hover:bg-slate-600 text-white font-bold px-3.5 py-1.5 rounded-xl text-xs flex items-center gap-1"
             >
               <LogOut size={13} /><span>Switch Role / Lock</span>
