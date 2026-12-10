@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { fetchFarmsFromDb } from '../../services/farmSync';
 import { ShieldCheck, Smartphone, Mail, Clock, CreditCard, CheckCircle, ArrowLeft, Users } from 'lucide-react';
 import { PLAN_LIMITS } from '../../data/translations';
 
@@ -60,7 +61,7 @@ export default function RegistrationModal({ selectedPlan, onSuccess, onCancel, c
     }
   };
 
-  const handleSendOtp = (e) => {
+  const handleSendOtp = async (e) => {
     e.preventDefault();
 
     const trimmedFarmName = formData.name.trim();
@@ -83,6 +84,20 @@ export default function RegistrationModal({ selectedPlan, onSuccess, onCancel, c
       return;
     }
     setPhoneError('');
+    try {
+      const existingFarms = await fetchFarmsFromDb();
+      const targetPhone = String(formData.phone).replace(/\D/g, '').slice(-10);
+      const isDuplicate = Array.isArray(existingFarms) && existingFarms.some((f) => {
+        const raw = f?.phone || f?.mobile || '';
+        return String(raw).replace(/\D/g, '').slice(-10) === targetPhone;
+      });
+      if (isDuplicate) {
+        setPhoneError('This mobile number is already registered with an account/farm.');
+        return;
+      }
+    } catch (_) {
+      // Fallback to backend 409 guard if DB check transiently fails
+    }
 
     if (!formData.pin || formData.pin.length !== 4) {
       alert('Please enter a valid 4-digit Owner PIN.');

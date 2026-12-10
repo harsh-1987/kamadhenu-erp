@@ -47,6 +47,9 @@ export async function syncFarmToDb(farm) {
   try {
     await api.upsertFarm(toApiFarmPayload(farm));
   } catch (err) {
+    if (err?.status === 409 || /already registered/i.test(err?.message || "")) {
+      throw err;
+    }
     console.warn("DB farm sync warning:", err.message);
   }
 }
