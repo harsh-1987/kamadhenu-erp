@@ -302,12 +302,17 @@ export default function FarmDashboard({
   // =========================================================================
   // === Local ERP Module States =============================================
   // =========================================================================
-  const [inventory, setInventory] = useState([
-    { id: 'f1', name: 'Green Fodder (Super Napier + Maize)', stock: 1800, unit: 'kg', rate: 3.0 },
-    { id: 'f2', name: 'Dry Fodder (Bhusa)', stock: 2400, unit: 'kg', rate: 2.0 },
-    { id: 'f3', name: 'Cattle Feed Concentrate', stock: 650, unit: 'kg', rate: 28.0 },
-    { id: 'f4', name: 'Mineral Mixture', stock: 85, unit: 'kg', rate: 100.0 }
-  ]);
+  const [inventory, setInventory] = useState(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem("kamadhenu_inventory_v2") || "null");
+      return Array.isArray(saved) ? saved : [];
+    } catch {
+      return [];
+    }
+  });
+  const [newFeedItem, setNewFeedItem] = useState({ name: "", unit: "kg", stock: "", ratePerUnit: "" });
+  const [editingInvId, setEditingInvId] = useState(null);
+  const [editingInvDraft, setEditingInvDraft] = useState({ name: "", stock: "", ratePerUnit: "", unit: "kg" });
 
   const [employees, setEmployees] = useState([
     { id: 1, name: 'Ramesh Yadav', role: 'Senior Milker', salary: 14000, freeMilk: 1.5 }
@@ -359,7 +364,62 @@ export default function FarmDashboard({
   const [feedDeduct, setFeedDeduct] = useState({ id: 'f1', qty: '' });
   const [stockAdd, setStockAdd] = useState({ id: 'f1', qty: '' });
 
-  const handleAddStock = (e) => {
+  const handleCreateFeedItem = (e) => {
+    e.preventDefault();
+    if (!newFeedItem.name.trim()) return;
+    const qtyVal = Math.max(0, Number(newFeedItem.stock) || 0);
+    const rateVal = Math.max(0, Number(newFeedItem.ratePerUnit) || 0);
+    const createdItem = {
+      id: "feed-" + Date.now(),
+      name: newFeedItem.name.trim(),
+      unit: newFeedItem.unit || "kg",
+      stock: qtyVal,
+      ratePerUnit: rateVal,
+      category: "Feed / Fodder"
+    };
+    setInventory((prev) => [createdItem, ...prev]);
+    setFeedDeduct((prev) => ({ ...prev, id: createdItem.id }));
+    setStockAdd((prev) => ({ ...prev, id: createdItem.id }));
+    setNewFeedItem({ name: "", unit: "kg", stock: "", ratePerUnit: "" });
+    if (typeof showToast === "function") showToast(`Added ${createdItem.name} to feed stock`);
+  };
+
+  const startEditInventory = (item) => {
+    setEditingInvId(item.id);
+    setEditingInvDraft({
+      name: item.name || "",
+      stock: String(item.stock ?? 0),
+      ratePerUnit: String(item.ratePerUnit ?? 0),
+      unit: item.unit || "kg"
+    });
+  };
+
+  const saveEditInventory = (id) => {
+    if (!editingInvDraft.name.trim()) return;
+    setInventory((prev) =>
+      prev.map((item) =>
+        item.id === id
+          ? {
+              ...item,
+              name: editingInvDraft.name.trim(),
+              stock: Math.max(0, Number(editingInvDraft.stock) || 0),
+              ratePerUnit: Math.max(0, Number(editingInvDraft.ratePerUnit) || 0),
+              unit: editingInvDraft.unit || "kg"
+            }
+          : item
+      )
+    );
+    setEditingInvId(null);
+    if (typeof showToast === "function") showToast("Feed stock entry updated");
+  };
+
+  const removeInventoryItem = (id) => {
+    setInventory((prev) => prev.filter((item) => item.id !== id));
+    if (editingInvId === id) setEditingInvId(null);
+    if (typeof showToast === "function") showToast("Feed stock entry removed");
+  };
+
+const handleAddStock = (e) => {
     e.preventDefault();
     const q = Number(stockAdd.qty);
     if (!q || q <= 0) return;
@@ -840,6 +900,7 @@ export default function FarmDashboard({
               showToast(`Deducted ${q} kg from stock!`);
             }} className="flex gap-2">
               <select value={feedDeduct.id} onChange={e => setFeedDeduct({...feedDeduct, id: e.target.value})} className={`flex-1 rounded-xl px-3 py-2 text-xs border ${inputClass}`}>
+      {inventory.length === 0 && <option value="">Add feed item first (Makka / Gehu / etc.)</option>}
                 {inventory.map(i => <option key={i.id} value={i.id}>{i.name}</option>)}
               </select>
               <input required type="number" placeholder={t.minusKgPlaceholder} value={feedDeduct.qty} onChange={e => setFeedDeduct({...feedDeduct, qty: e.target.value})} className={`w-24 rounded-xl px-3 py-2 text-xs border ${inputClass}`} />
@@ -853,6 +914,129 @@ export default function FarmDashboard({
               <input required type="number" placeholder={t.addKgPlaceholder} value={stockAdd.qty} onChange={e => setStockAdd({...stockAdd, qty: e.target.value})} className={`w-24 rounded-xl px-3 py-2 text-xs border ${inputClass}`} />
               <button type="submit" className="bg-emerald-600 hover:bg-emerald-500 text-white font-bold px-4 py-2 rounded-xl text-xs">+ Add Stock</button>
             </form>
+
+              <form onSubmit={handleCreateFeedItem} className="mt-3 p-3 rounded-2xl border border-emerald-500/25 bg-emerald-500/5 space-y-2 text-xs">
+                <p className="font-bold text-emerald-400">Add Custom Feed Item (Makka / Gehu / Khal / Other)</p>
+                <div className="grid grid-cols-2 md:grid-cols-5 gap-2">
+                  <input
+                    type="text"
+                    required
+                    placeholder="Item Name (e.g. Makka, Gehu)"
+                    value={newFeedItem.name}
+                    onChange={(e) => setNewFeedItem({ ...newFeedItem, name: e.target.value })}
+                    className={`rounded-xl px-2.5 py-1.5 border ${inputClass}`}
+                  />
+                  <input
+                    type="number"
+                    min="0"
+                    step="0.1"
+                    placeholder="Opening Stock"
+                    value={newFeedItem.stock}
+                    onChange={(e) => setNewFeedItem({ ...newFeedItem, stock: e.target.value })}
+                    className={`rounded-xl px-2.5 py-1.5 border ${inputClass}`}
+                  />
+                  <input
+                    type="text"
+                    placeholder="Unit (kg / quintal)"
+                    value={newFeedItem.unit}
+                    onChange={(e) => setNewFeedItem({ ...newFeedItem, unit: e.target.value })}
+                    className={`rounded-xl px-2.5 py-1.5 border ${inputClass}`}
+                  />
+                  <input
+                    type="number"
+                    min="0"
+                    step="0.1"
+                    placeholder="Rate ₹/unit"
+                    value={newFeedItem.ratePerUnit}
+                    onChange={(e) => setNewFeedItem({ ...newFeedItem, ratePerUnit: e.target.value })}
+                    className={`rounded-xl px-2.5 py-1.5 border ${inputClass}`}
+                  />
+                  <button type="submit" className="rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold px-3 py-1.5">
+                    + Add Feed
+                  </button>
+                </div>
+              </form>
+
+              {inventory.length > 0 && (
+                <div className="mt-3 space-y-1.5 text-xs">
+                  <p className="font-bold opacity-75">Feed Purchase & Stock Entries (Update or Remove)</p>
+                  {inventory.map((item) => (
+                    <div key={item.id} className="p-2.5 rounded-xl border border-current/10 flex flex-wrap items-center justify-between gap-2">
+                      {editingInvId === item.id ? (
+                        <div className="flex flex-wrap items-center gap-2 flex-1">
+                          <input
+                            type="text"
+                            value={editingInvDraft.name}
+                            onChange={(e) => setEditingInvDraft({ ...editingInvDraft, name: e.target.value })}
+                            className={`rounded-lg px-2 py-1 border ${inputClass}`}
+                          />
+                          <input
+                            type="number"
+                            step="0.1"
+                            value={editingInvDraft.stock}
+                            onChange={(e) => setEditingInvDraft({ ...editingInvDraft, stock: e.target.value })}
+                            className={`w-24 rounded-lg px-2 py-1 border ${inputClass}`}
+                          />
+                          <input
+                            type="text"
+                            value={editingInvDraft.unit}
+                            onChange={(e) => setEditingInvDraft({ ...editingInvDraft, unit: e.target.value })}
+                            className={`w-20 rounded-lg px-2 py-1 border ${inputClass}`}
+                          />
+                          <input
+                            type="number"
+                            step="0.1"
+                            placeholder="Rate ₹"
+                            value={editingInvDraft.ratePerUnit}
+                            onChange={(e) => setEditingInvDraft({ ...editingInvDraft, ratePerUnit: e.target.value })}
+                            className={`w-24 rounded-lg px-2 py-1 border ${inputClass}`}
+                          />
+                          <button
+                            type="button"
+                            onClick={() => saveEditInventory(item.id)}
+                            className="px-2.5 py-1 rounded-lg bg-emerald-600 text-white font-bold"
+                          >
+                            Save
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setEditingInvId(null)}
+                            className="px-2.5 py-1 rounded-lg bg-slate-700 text-white"
+                          >
+                            Cancel
+                          </button>
+                        </div>
+                      ) : (
+                        <>
+                          <div>
+                            <span className="font-bold">{item.name}</span>{" "}
+                            <span className="text-emerald-400 font-bold">({Number(item.stock || 0)} {item.unit || "kg"})</span>
+                            {Number(item.ratePerUnit || 0) > 0 && (
+                              <span className="opacity-70 ml-2">@ ₹{item.ratePerUnit}/{item.unit || "kg"}</span>
+                            )}
+                          </div>
+                          <div className="flex items-center gap-2">
+                            <button
+                              type="button"
+                              onClick={() => startEditInventory(item)}
+                              className="px-2.5 py-1 rounded-lg bg-amber-500/20 text-amber-300 font-bold"
+                            >
+                              Update
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => removeInventoryItem(item.id)}
+                              className="px-2.5 py-1 rounded-lg bg-rose-500/20 text-rose-300 font-bold"
+                            >
+                              Remove
+                            </button>
+                          </div>
+                        </>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              )}
 
             <div className="space-y-2 pt-2">
               {inventory.map(item => (
@@ -1066,10 +1250,11 @@ export default function FarmDashboard({
       {/* TAB: VACCINATION SCHEDULE & SYMPTOM / MEDICINE CARE GUIDE */}
       {activeTab === 'health' && (
         <div className="space-y-6">
-          <div className={`p-6 rounded-3xl border space-y-4 ${cardClass}`}>
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div>
-                <h3 className="text-lg font-black">Cattle Vaccination & Age Schedule</h3>
+          <div className={"p-6 rounded-3xl border space-y-4 " + cardClass}>
+            <div>
+              <h3 className="text-lg font-black">Cattle Vaccination & Age Schedule</h3>
+              <p className="text-xs opacity-75">Select any cow, heifer, or cattle to log vaccines or treatments, track age schedules, and view symptom care notes.</p>
+            </div>
 
             <form
               onSubmit={(e) => {
@@ -1080,8 +1265,8 @@ export default function FarmDashboard({
                   id: "care-" + Date.now(),
                   cowId: careForm.cowId || "",
                   animalLabel: matchedCow
-                    ? `${matchedCow.tag ? matchedCow.tag + " - " : ""}${matchedCow.name} (${matchedCow.breed})`
-                    : `Unlisted ${careForm.animalCategory}`,
+                    ? (matchedCow.tag ? matchedCow.tag + " - " : "") + matchedCow.name + " (" + matchedCow.breed + ")"
+                    : "Unlisted " + careForm.animalCategory,
                   animalCategory: careForm.animalCategory,
                   recordType: careForm.recordType,
                   name: careForm.name.trim(),
@@ -1101,14 +1286,14 @@ export default function FarmDashboard({
                   <select
                     value={careForm.cowId}
                     onChange={(e) => setCareForm({ ...careForm, cowId: e.target.value })}
-                    className={`w-full rounded-xl px-3 py-2 border ${inputClass}`}
+                    className={"w-full rounded-xl px-3 py-2 border " + inputClass}
                   >
                     {cows.length === 0 ? (
                       <option value="">No cattle in herd yet (add in Herd tab)</option>
                     ) : (
                       cows.map((c) => (
                         <option key={c.id} value={c.id}>
-                          {c.tag ? `${c.tag} • ` : ""}{c.name} ({c.breed})
+                          {(c.tag ? c.tag + " • " : "") + c.name + " (" + c.breed + ")"}
                         </option>
                       ))
                     )}
@@ -1119,7 +1304,7 @@ export default function FarmDashboard({
                   <select
                     value={careForm.animalCategory}
                     onChange={(e) => setCareForm({ ...careForm, animalCategory: e.target.value })}
-                    className={`w-full rounded-xl px-3 py-2 border ${inputClass}`}
+                    className={"w-full rounded-xl px-3 py-2 border " + inputClass}
                   >
                     <option value="Cow">Cow</option>
                     <option value="Heifer">Heifer</option>
@@ -1132,7 +1317,7 @@ export default function FarmDashboard({
                   <select
                     value={careForm.recordType}
                     onChange={(e) => setCareForm({ ...careForm, recordType: e.target.value })}
-                    className={`w-full rounded-xl px-3 py-2 border ${inputClass}`}
+                    className={"w-full rounded-xl px-3 py-2 border " + inputClass}
                   >
                     <option value="Vaccine">Vaccine</option>
                     <option value="Medicine / Treatment">Medicine / Treatment</option>
@@ -1146,7 +1331,7 @@ export default function FarmDashboard({
                     placeholder="e.g. FMD / Mastitis Antibiotic"
                     value={careForm.name}
                     onChange={(e) => setCareForm({ ...careForm, name: e.target.value })}
-                    className={`w-full rounded-xl px-3 py-2 border ${inputClass}`}
+                    className={"w-full rounded-xl px-3 py-2 border " + inputClass}
                   />
                 </div>
               </div>
@@ -1157,7 +1342,7 @@ export default function FarmDashboard({
                     type="date"
                     value={careForm.date}
                     onChange={(e) => setCareForm({ ...careForm, date: e.target.value })}
-                    className={`w-full rounded-xl px-3 py-2 border ${inputClass}`}
+                    className={"w-full rounded-xl px-3 py-2 border " + inputClass}
                   />
                 </div>
                 <div>
@@ -1166,7 +1351,7 @@ export default function FarmDashboard({
                     type="date"
                     value={careForm.nextDueDate}
                     onChange={(e) => setCareForm({ ...careForm, nextDueDate: e.target.value })}
-                    className={`w-full rounded-xl px-3 py-2 border ${inputClass}`}
+                    className={"w-full rounded-xl px-3 py-2 border " + inputClass}
                   />
                 </div>
                 <div>
@@ -1176,7 +1361,7 @@ export default function FarmDashboard({
                     placeholder="e.g. 2ml IM / fever & udder check"
                     value={careForm.notes}
                     onChange={(e) => setCareForm({ ...careForm, notes: e.target.value })}
-                    className={`w-full rounded-xl px-3 py-2 border ${inputClass}`}
+                    className={"w-full rounded-xl px-3 py-2 border " + inputClass}
                   />
                 </div>
                 <div className="flex items-end">
@@ -1196,7 +1381,7 @@ export default function FarmDashboard({
                       <div className="space-y-0.5">
                         <p className="font-black text-emerald-400">{item.animalLabel}</p>
                         <p className="font-bold">[{item.recordType}] {item.name} <span className="opacity-65 font-normal">({item.animalCategory})</span></p>
-                        <p className="opacity-75">Date: {item.date || "-"} {item.nextDueDate ? `• Next Due: ${item.nextDueDate}` : ""}</p>
+                        <p className="opacity-75">Date: {item.date || "-"}{item.nextDueDate ? " • Next Due: " + item.nextDueDate : ""}</p>
                         {item.notes && <p className="opacity-80">Note: {item.notes}</p>}
                       </div>
                       <button
@@ -1211,10 +1396,6 @@ export default function FarmDashboard({
                 </div>
               </div>
             )}
-
-                <p className="text-xs opacity-75">Track age-wise vaccination milestones and mark completed doses.</p>
-              </div>
-            </div>
 
             <form
               onSubmit={(e) => {
@@ -1237,24 +1418,24 @@ export default function FarmDashboard({
               <input
                 type="text"
                 required
-                placeholder="Vaccine Name (e.g. FMD / Deworming)"
+                placeholder="Schedule Vaccine (e.g. FMD / HS / BQ)"
                 value={newVax.vaccine}
                 onChange={(e) => setNewVax({ ...newVax, vaccine: e.target.value })}
-                className={`rounded-xl px-3 py-2 border ${inputClass}`}
+                className={"rounded-xl px-3 py-2 border " + inputClass}
               />
               <input
                 type="text"
                 placeholder="Age / Group (e.g. 4–8 Months)"
                 value={newVax.ageStage}
                 onChange={(e) => setNewVax({ ...newVax, ageStage: e.target.value })}
-                className={`rounded-xl px-3 py-2 border ${inputClass}`}
+                className={"rounded-xl px-3 py-2 border " + inputClass}
               />
               <input
                 type="text"
                 placeholder="Due Timing / Season"
                 value={newVax.dueWindow}
                 onChange={(e) => setNewVax({ ...newVax, dueWindow: e.target.value })}
-                className={`rounded-xl px-3 py-2 border ${inputClass}`}
+                className={"rounded-xl px-3 py-2 border " + inputClass}
               />
               <button type="submit" className="rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold px-3 py-2">
                 + Add Vaccine Schedule
@@ -1276,11 +1457,11 @@ export default function FarmDashboard({
                         prev.map((item) => (item.id === v.id ? { ...item, done: !item.done } : item))
                       )
                     }
-                    className={`px-3 py-1.5 rounded-xl text-xs font-bold ${
+                    className={"px-3 py-1.5 rounded-xl text-xs font-bold " + (
                       v.done
                         ? "bg-emerald-500/20 text-emerald-400 border border-emerald-500/40"
                         : "bg-amber-500/20 text-amber-400 border border-amber-500/40"
-                    }`}
+                    )}
                   >
                     {v.done ? "✓ Completed" : "Pending"}
                   </button>
@@ -1289,7 +1470,7 @@ export default function FarmDashboard({
             </div>
           </div>
 
-          <div className={`p-6 rounded-3xl border space-y-4 ${cardClass}`}>
+          <div className={"p-6 rounded-3xl border space-y-4 " + cardClass}>
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
                 <h3 className="text-lg font-black">Disease, Symptom & First-Aid / Medicine Guide</h3>
@@ -1300,7 +1481,7 @@ export default function FarmDashboard({
                 placeholder="Search symptom or disease..."
                 value={symptomQuery}
                 onChange={(e) => setSymptomQuery(e.target.value)}
-                className={`w-full md:w-64 rounded-xl px-3 py-2 text-xs border ${inputClass}`}
+                className={"w-full md:w-64 rounded-xl px-3 py-2 text-xs border " + inputClass}
               />
             </div>
 
