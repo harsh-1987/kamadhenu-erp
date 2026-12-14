@@ -165,6 +165,23 @@ export default function FarmDashboard({
   const [currentWorkerPin, setCurrentWorkerPin] = useState(activeFarm.workerPin || '0000');
 
   const [failedAttempts, setFailedAttempts] = useState(0);
+  const [careLogs, setCareLogs] = useState(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem("kamadhenu_cattle_care_logs_v1") || "null");
+      return Array.isArray(saved) ? saved : [];
+    } catch {
+      return [];
+    }
+  });
+  const [careForm, setCareForm] = useState({
+    cowId: "",
+    animalCategory: "Cow",
+    recordType: "Vaccine",
+    name: "",
+    date: new Date().toISOString().slice(0, 10),
+    nextDueDate: "",
+    notes: ""
+  });
   const [lockoutSeconds, setLockoutSeconds] = useState(0);
 
   const [isResetMode, setIsResetMode] = useState(false);
@@ -1250,7 +1267,7 @@ const handleAddStock = (e) => {
       {/* TAB: VACCINATION SCHEDULE & SYMPTOM / MEDICINE CARE GUIDE */}
       {activeTab === 'health' && (
         <div className="space-y-6">
-          <div className={"p-6 rounded-3xl border space-y-4 " + cardClass}>
+          <div className={"p-6 rounded-3xl border space-y-4 " + (cardClass || "")}>
             <div>
               <h3 className="text-lg font-black">Cattle Vaccination & Age Schedule</h3>
               <p className="text-xs opacity-75">Select any cow, heifer, or cattle to log vaccines or treatments, track age schedules, and view symptom care notes.</p>
@@ -1259,22 +1276,26 @@ const handleAddStock = (e) => {
             <form
               onSubmit={(e) => {
                 e.preventDefault();
-                if (!careForm.name.trim()) return;
-                const matchedCow = cows.find((c) => String(c.id) === String(careForm.cowId));
+                if (!careForm.name || !careForm.name.trim()) return;
+                const matchedCow = (cows || []).find((c) => String(c.id) === String(careForm.cowId));
                 const entry = {
                   id: "care-" + Date.now(),
                   cowId: careForm.cowId || "",
                   animalLabel: matchedCow
                     ? (matchedCow.tag ? matchedCow.tag + " - " : "") + matchedCow.name + " (" + matchedCow.breed + ")"
-                    : "Unlisted " + careForm.animalCategory,
-                  animalCategory: careForm.animalCategory,
-                  recordType: careForm.recordType,
+                    : "Unlisted " + (careForm.animalCategory || "Cattle"),
+                  animalCategory: careForm.animalCategory || "Cow",
+                  recordType: careForm.recordType || "Vaccine",
                   name: careForm.name.trim(),
-                  date: careForm.date,
-                  nextDueDate: careForm.nextDueDate,
-                  notes: careForm.notes.trim()
+                  date: careForm.date || "",
+                  nextDueDate: careForm.nextDueDate || "",
+                  notes: (careForm.notes || "").trim()
                 };
-                setCareLogs((prev) => [entry, ...prev]);
+                setCareLogs((prev) => {
+                  const next = [entry, ...(Array.isArray(prev) ? prev : [])];
+                  try { localStorage.setItem("kamadhenu_cattle_care_logs_v1", JSON.stringify(next)); } catch {}
+                  return next;
+                });
                 setCareForm((prev) => ({ ...prev, name: "", nextDueDate: "", notes: "" }));
               }}
               className="p-4 rounded-2xl border border-emerald-500/30 bg-emerald-500/5 space-y-3 text-xs"
@@ -1286,12 +1307,12 @@ const handleAddStock = (e) => {
                   <select
                     value={careForm.cowId}
                     onChange={(e) => setCareForm({ ...careForm, cowId: e.target.value })}
-                    className={"w-full rounded-xl px-3 py-2 border " + inputClass}
+                    className={"w-full rounded-xl px-3 py-2 border " + (inputClass || "")}
                   >
-                    {cows.length === 0 ? (
+                    {(cows || []).length === 0 ? (
                       <option value="">No cattle in herd yet (add in Herd tab)</option>
                     ) : (
-                      cows.map((c) => (
+                      (cows || []).map((c) => (
                         <option key={c.id} value={c.id}>
                           {(c.tag ? c.tag + " • " : "") + c.name + " (" + c.breed + ")"}
                         </option>
@@ -1304,7 +1325,7 @@ const handleAddStock = (e) => {
                   <select
                     value={careForm.animalCategory}
                     onChange={(e) => setCareForm({ ...careForm, animalCategory: e.target.value })}
-                    className={"w-full rounded-xl px-3 py-2 border " + inputClass}
+                    className={"w-full rounded-xl px-3 py-2 border " + (inputClass || "")}
                   >
                     <option value="Cow">Cow</option>
                     <option value="Heifer">Heifer</option>
@@ -1317,7 +1338,7 @@ const handleAddStock = (e) => {
                   <select
                     value={careForm.recordType}
                     onChange={(e) => setCareForm({ ...careForm, recordType: e.target.value })}
-                    className={"w-full rounded-xl px-3 py-2 border " + inputClass}
+                    className={"w-full rounded-xl px-3 py-2 border " + (inputClass || "")}
                   >
                     <option value="Vaccine">Vaccine</option>
                     <option value="Medicine / Treatment">Medicine / Treatment</option>
@@ -1331,7 +1352,7 @@ const handleAddStock = (e) => {
                     placeholder="e.g. FMD / Mastitis Antibiotic"
                     value={careForm.name}
                     onChange={(e) => setCareForm({ ...careForm, name: e.target.value })}
-                    className={"w-full rounded-xl px-3 py-2 border " + inputClass}
+                    className={"w-full rounded-xl px-3 py-2 border " + (inputClass || "")}
                   />
                 </div>
               </div>
@@ -1342,7 +1363,7 @@ const handleAddStock = (e) => {
                     type="date"
                     value={careForm.date}
                     onChange={(e) => setCareForm({ ...careForm, date: e.target.value })}
-                    className={"w-full rounded-xl px-3 py-2 border " + inputClass}
+                    className={"w-full rounded-xl px-3 py-2 border " + (inputClass || "")}
                   />
                 </div>
                 <div>
@@ -1351,7 +1372,7 @@ const handleAddStock = (e) => {
                     type="date"
                     value={careForm.nextDueDate}
                     onChange={(e) => setCareForm({ ...careForm, nextDueDate: e.target.value })}
-                    className={"w-full rounded-xl px-3 py-2 border " + inputClass}
+                    className={"w-full rounded-xl px-3 py-2 border " + (inputClass || "")}
                   />
                 </div>
                 <div>
@@ -1361,7 +1382,7 @@ const handleAddStock = (e) => {
                     placeholder="e.g. 2ml IM / fever & udder check"
                     value={careForm.notes}
                     onChange={(e) => setCareForm({ ...careForm, notes: e.target.value })}
-                    className={"w-full rounded-xl px-3 py-2 border " + inputClass}
+                    className={"w-full rounded-xl px-3 py-2 border " + (inputClass || "")}
                   />
                 </div>
                 <div className="flex items-end">
@@ -1372,11 +1393,11 @@ const handleAddStock = (e) => {
               </div>
             </form>
 
-            {careLogs.length > 0 && (
+            {(careLogs || []).length > 0 && (
               <div className="space-y-2">
                 <p className="font-bold text-xs uppercase opacity-75">Recorded Cattle Vaccinations & Treatments ({careLogs.length})</p>
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5 text-xs">
-                  {careLogs.map((item) => (
+                  {(careLogs || []).map((item) => (
                     <div key={item.id} className="p-3.5 rounded-2xl border border-current/10 flex items-start justify-between gap-3">
                       <div className="space-y-0.5">
                         <p className="font-black text-emerald-400">{item.animalLabel}</p>
@@ -1386,7 +1407,13 @@ const handleAddStock = (e) => {
                       </div>
                       <button
                         type="button"
-                        onClick={() => setCareLogs((prev) => prev.filter((x) => x.id !== item.id))}
+                        onClick={() =>
+                          setCareLogs((prev) => {
+                            const next = (prev || []).filter((x) => x.id !== item.id);
+                            try { localStorage.setItem("kamadhenu_cattle_care_logs_v1", JSON.stringify(next)); } catch {}
+                            return next;
+                          })
+                        }
                         className="text-rose-400 hover:underline text-[11px] font-bold shrink-0"
                       >
                         Remove
@@ -1400,16 +1427,16 @@ const handleAddStock = (e) => {
             <form
               onSubmit={(e) => {
                 e.preventDefault();
-                if (!newVax.vaccine.trim()) return;
+                if (!newVax || !newVax.vaccine || !newVax.vaccine.trim()) return;
                 setVaccinations((prev) => [
                   {
                     id: "vax-" + Date.now(),
                     vaccine: newVax.vaccine.trim(),
-                    ageStage: newVax.ageStage.trim() || "All Ages",
-                    dueWindow: newVax.dueWindow.trim() || "As scheduled",
+                    ageStage: (newVax.ageStage || "").trim() || "All Ages",
+                    dueWindow: (newVax.dueWindow || "").trim() || "As scheduled",
                     done: false
                   },
-                  ...prev
+                  ...(Array.isArray(prev) ? prev : [])
                 ]);
                 setNewVax({ vaccine: "", ageStage: "6+ Months", dueWindow: "Scheduled" });
               }}
@@ -1419,23 +1446,23 @@ const handleAddStock = (e) => {
                 type="text"
                 required
                 placeholder="Schedule Vaccine (e.g. FMD / HS / BQ)"
-                value={newVax.vaccine}
-                onChange={(e) => setNewVax({ ...newVax, vaccine: e.target.value })}
-                className={"rounded-xl px-3 py-2 border " + inputClass}
+                value={(newVax && newVax.vaccine) || ""}
+                onChange={(e) => setNewVax({ ...(newVax || {}), vaccine: e.target.value })}
+                className={"rounded-xl px-3 py-2 border " + (inputClass || "")}
               />
               <input
                 type="text"
                 placeholder="Age / Group (e.g. 4–8 Months)"
-                value={newVax.ageStage}
-                onChange={(e) => setNewVax({ ...newVax, ageStage: e.target.value })}
-                className={"rounded-xl px-3 py-2 border " + inputClass}
+                value={(newVax && newVax.ageStage) || ""}
+                onChange={(e) => setNewVax({ ...(newVax || {}), ageStage: e.target.value })}
+                className={"rounded-xl px-3 py-2 border " + (inputClass || "")}
               />
               <input
                 type="text"
                 placeholder="Due Timing / Season"
-                value={newVax.dueWindow}
-                onChange={(e) => setNewVax({ ...newVax, dueWindow: e.target.value })}
-                className={"rounded-xl px-3 py-2 border " + inputClass}
+                value={(newVax && newVax.dueWindow) || ""}
+                onChange={(e) => setNewVax({ ...(newVax || {}), dueWindow: e.target.value })}
+                className={"rounded-xl px-3 py-2 border " + (inputClass || "")}
               />
               <button type="submit" className="rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold px-3 py-2">
                 + Add Vaccine Schedule
@@ -1443,7 +1470,7 @@ const handleAddStock = (e) => {
             </form>
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-              {vaccinations.map((v) => (
+              {(vaccinations || []).map((v) => (
                 <div key={v.id} className="p-4 rounded-2xl border border-current/10 flex items-center justify-between gap-3">
                   <div className="space-y-1">
                     <p className="font-bold text-sm">{v.vaccine}</p>
@@ -1454,7 +1481,7 @@ const handleAddStock = (e) => {
                     type="button"
                     onClick={() =>
                       setVaccinations((prev) =>
-                        prev.map((item) => (item.id === v.id ? { ...item, done: !item.done } : item))
+                        (prev || []).map((item) => (item.id === v.id ? { ...item, done: !item.done } : item))
                       )
                     }
                     className={"px-3 py-1.5 rounded-xl text-xs font-bold " + (
@@ -1470,7 +1497,7 @@ const handleAddStock = (e) => {
             </div>
           </div>
 
-          <div className={"p-6 rounded-3xl border space-y-4 " + cardClass}>
+          <div className={"p-6 rounded-3xl border space-y-4 " + (cardClass || "")}>
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
                 <h3 className="text-lg font-black">Disease, Symptom & First-Aid / Medicine Guide</h3>
@@ -1479,20 +1506,20 @@ const handleAddStock = (e) => {
               <input
                 type="text"
                 placeholder="Search symptom or disease..."
-                value={symptomQuery}
+                value={symptomQuery || ""}
                 onChange={(e) => setSymptomQuery(e.target.value)}
-                className={"w-full md:w-64 rounded-xl px-3 py-2 text-xs border " + inputClass}
+                className={"w-full md:w-64 rounded-xl px-3 py-2 text-xs border " + (inputClass || "")}
               />
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               {DISEASE_SYMPTOM_GUIDE.filter((d) => {
-                const q = symptomQuery.trim().toLowerCase();
+                const q = (symptomQuery || "").trim().toLowerCase();
                 if (!q) return true;
                 return (
-                  d.issue.toLowerCase().includes(q) ||
-                  d.symptoms.toLowerCase().includes(q) ||
-                  d.action.toLowerCase().includes(q)
+                  (d.issue || "").toLowerCase().includes(q) ||
+                  (d.symptoms || "").toLowerCase().includes(q) ||
+                  (d.action || "").toLowerCase().includes(q)
                 );
               }).map((d) => (
                 <div key={d.issue} className="p-4 rounded-2xl border border-current/10 space-y-1.5">
