@@ -6,6 +6,114 @@ import {
 import { PLAN_LIMITS } from '../../data/translations';
 import FeedAdvisor from './FeedAdvisor';
 
+
+const GLOBAL_CATTLE_BREEDS = [
+  "Holstein Friesian",
+  "Jersey",
+  "Brown Swiss",
+  "Ayrshire",
+  "Guernsey",
+  "Simmental",
+  "Limousin",
+  "Charolais",
+  "Hereford",
+  "Angus",
+  "Red Poll",
+  "Normande",
+  "Montbeliarde",
+  "Gir",
+  "Sahiwal",
+  "Red Sindhi",
+  "Tharparkar",
+  "Rathi",
+  "Kankrej",
+  "Hariana",
+  "Ongole",
+  "Deoni",
+  "Nagori",
+  "Gaolao",
+  "Nimari",
+  "Malnad Gidda",
+  "Bhadawari",
+  "Murrah Buffalo",
+  "Jaffarabadi Buffalo",
+  "Surti Buffalo",
+  "Mehsana Buffalo",
+  "Nili-Ravi Buffalo",
+  "Desi"
+];
+
+const BREED_ALIASES = {
+  hf: "Holstein Friesian",
+  holstien: "Holstein Friesian",
+  holstein: "Holstein Friesian",
+  friesian: "Holstein Friesian",
+  jersy: "Jersey",
+  jersi: "Jersey",
+  brown: "Brown Swiss",
+  swis: "Brown Swiss",
+  swiss: "Brown Swiss",
+  sindhi: "Red Sindhi",
+  redsindhi: "Red Sindhi",
+  tharparkar: "Tharparkar",
+  tharparker: "Tharparkar",
+  sahiwal: "Sahiwal",
+  sahiwl: "Sahiwal",
+  gir: "Gir",
+  geer: "Gir",
+  murrah: "Murrah Buffalo",
+  murra: "Murrah Buffalo",
+  buffalo: "Murrah Buffalo",
+  ayrshire: "Ayrshire",
+  simmental: "Simmental",
+  angus: "Angus",
+  hereford: "Hereford"
+};
+
+function levenshteinDist(a, b) {
+  const s = (a || "").toLowerCase();
+  const t = (b || "").toLowerCase();
+  const dp = Array.from({ length: s.length + 1 }, (_, i) => [i]);
+  for (let j = 0; j <= t.length; j++) dp[0][j] = j;
+  for (let i = 1; i <= s.length; i++) {
+    for (let j = 1; j <= t.length; j++) {
+      const cost = s[i - 1] === t[j - 1] ? 0 : 1;
+      dp[i][j] = Math.min(dp[i - 1][j] + 1, dp[i][j - 1] + 1, dp[i - 1][j - 1] + cost);
+    }
+  }
+  return dp[s.length][t.length];
+}
+
+function findBreedSuggestion(rawInput) {
+  const val = (rawInput || "").trim();
+  if (!val || val.length < 2) return null;
+  const lower = val.toLowerCase();
+  const exact = GLOBAL_CATTLE_BREEDS.find((b) => b.toLowerCase() === lower);
+  if (exact) return null;
+
+  const compact = lower.replace(/[^a-z]/g, "");
+  if (BREED_ALIASES[compact]) {
+    return BREED_ALIASES[compact];
+  }
+
+  let bestBreed = null;
+  let bestScore = Infinity;
+  for (const breed of GLOBAL_CATTLE_BREEDS) {
+    const bLower = breed.toLowerCase();
+    if (bLower.includes(lower) || lower.includes(bLower.split(" ")[0])) {
+      return breed;
+    }
+    const d = levenshteinDist(lower, bLower);
+    const firstWordDist = levenshteinDist(lower, bLower.split(" ")[0]);
+    const score = Math.min(d, firstWordDist + 1);
+    if (score < bestScore) {
+      bestScore = score;
+      bestBreed = breed;
+    }
+  }
+  return bestScore <= 4 ? bestBreed : null;
+}
+
 const INITIAL_VACCINATIONS = [
   { id: "v1", vaccine: "FMD (Foot & Mouth Disease)", ageStage: "4+ Months (Every 6 Months)", dueWindow: "Pre-monsoon & Post-monsoon", done: false },
   { id: "v2", vaccine: "HS (Hemorrhagic Septicemia)", ageStage: "6+ Months (Annual / Pre-monsoon)", dueWindow: "Before monsoon onset", done: false },
@@ -610,13 +718,35 @@ export default function FarmDashboard({
             <div className="grid grid-cols-1 md:grid-cols-5 gap-4">
               <input required type="text" placeholder={`${t.earTag} (GW-105)`} value={newCow.tag} onChange={e => setNewCow({...newCow, tag: e.target.value})} className={`rounded-xl px-3 py-2 text-xs border ${inputClass}`} />
               <input required type="text" placeholder={t.animalName} value={newCow.name} onChange={e => setNewCow({...newCow, name: e.target.value})} className={`rounded-xl px-3 py-2 text-xs border ${inputClass}`} />
-              <select value={newCow.breed} onChange={e => setNewCow({...newCow, breed: e.target.value})} className={`rounded-xl px-3 py-2 text-xs border ${inputClass}`}>
-                <option>Gir</option>
-                <option>Sahiwal</option>
-                <option>Desi</option>
-                <option>Tharparkar</option>
-                <option>Murrah Buffalo</option>
-              </select>
+              <div className="space-y-1">
+                  <input
+                    type="text"
+                    required
+                    list="kamadhenu-global-breeds"
+                    placeholder="Breed (e.g. Gir, Holstein Friesian, Jersey)"
+                    value={newCow.breed}
+                    onChange={(e) => setNewCow({ ...newCow, breed: e.target.value })}
+                    className={`w-full rounded-xl px-3 py-2 text-xs border ${inputClass}`}
+                  />
+                  <datalist id="kamadhenu-global-breeds">
+                    {GLOBAL_CATTLE_BREEDS.map((b) => (
+                      <option key={b} value={b} />
+                    ))}
+                  </datalist>
+                  {(() => {
+                    const suggestion = findBreedSuggestion(newCow.breed);
+                    if (!suggestion) return null;
+                    return (
+                      <button
+                        type="button"
+                        onClick={() => setNewCow({ ...newCow, breed: suggestion })}
+                        className="text-[11px] text-amber-400 hover:underline text-left block"
+                      >
+                        Did you mean <strong>{suggestion}</strong>? Click to apply
+                      </button>
+                    );
+                  })()}
+                </div>
               <input required type="number" placeholder={t.purchaseCost} value={newCow.purchasePrice} onChange={e => setNewCow({...newCow, purchasePrice: e.target.value})} className={`rounded-xl px-3 py-2 text-xs border ${inputClass}`} />
               <input required type="number" placeholder={t.dailyYield} value={newCow.dailyYield} onChange={e => setNewCow({...newCow, dailyYield: e.target.value})} className={`rounded-xl px-3 py-2 text-xs border ${inputClass}`} />
             </div>
@@ -940,6 +1070,148 @@ export default function FarmDashboard({
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
                 <h3 className="text-lg font-black">Cattle Vaccination & Age Schedule</h3>
+
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (!careForm.name.trim()) return;
+                const matchedCow = cows.find((c) => String(c.id) === String(careForm.cowId));
+                const entry = {
+                  id: "care-" + Date.now(),
+                  cowId: careForm.cowId || "",
+                  animalLabel: matchedCow
+                    ? `${matchedCow.tag ? matchedCow.tag + " - " : ""}${matchedCow.name} (${matchedCow.breed})`
+                    : `Unlisted ${careForm.animalCategory}`,
+                  animalCategory: careForm.animalCategory,
+                  recordType: careForm.recordType,
+                  name: careForm.name.trim(),
+                  date: careForm.date,
+                  nextDueDate: careForm.nextDueDate,
+                  notes: careForm.notes.trim()
+                };
+                setCareLogs((prev) => [entry, ...prev]);
+                setCareForm((prev) => ({ ...prev, name: "", nextDueDate: "", notes: "" }));
+              }}
+              className="p-4 rounded-2xl border border-emerald-500/30 bg-emerald-500/5 space-y-3 text-xs"
+            >
+              <p className="font-black text-sm text-emerald-400">Log Vaccine / Medicine for Specific Cow, Heifer or Cattle</p>
+              <div className="grid grid-cols-1 md:grid-cols-4 gap-2.5">
+                <div>
+                  <label className="block opacity-75 mb-1 font-bold">Select Animal (Cow / Heifer / Cattle)</label>
+                  <select
+                    value={careForm.cowId}
+                    onChange={(e) => setCareForm({ ...careForm, cowId: e.target.value })}
+                    className={`w-full rounded-xl px-3 py-2 border ${inputClass}`}
+                  >
+                    {cows.length === 0 ? (
+                      <option value="">No cattle in herd yet (add in Herd tab)</option>
+                    ) : (
+                      cows.map((c) => (
+                        <option key={c.id} value={c.id}>
+                          {c.tag ? `${c.tag} • ` : ""}{c.name} ({c.breed})
+                        </option>
+                      ))
+                    )}
+                  </select>
+                </div>
+                <div>
+                  <label className="block opacity-75 mb-1 font-bold">Category / Stage</label>
+                  <select
+                    value={careForm.animalCategory}
+                    onChange={(e) => setCareForm({ ...careForm, animalCategory: e.target.value })}
+                    className={`w-full rounded-xl px-3 py-2 border ${inputClass}`}
+                  >
+                    <option value="Cow">Cow</option>
+                    <option value="Heifer">Heifer</option>
+                    <option value="Calf">Calf</option>
+                    <option value="Buffalo">Buffalo</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block opacity-75 mb-1 font-bold">Entry Type</label>
+                  <select
+                    value={careForm.recordType}
+                    onChange={(e) => setCareForm({ ...careForm, recordType: e.target.value })}
+                    className={`w-full rounded-xl px-3 py-2 border ${inputClass}`}
+                  >
+                    <option value="Vaccine">Vaccine</option>
+                    <option value="Medicine / Treatment">Medicine / Treatment</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block opacity-75 mb-1 font-bold">Vaccine / Medicine Name</label>
+                  <input
+                    type="text"
+                    required
+                    placeholder="e.g. FMD / Mastitis Antibiotic"
+                    value={careForm.name}
+                    onChange={(e) => setCareForm({ ...careForm, name: e.target.value })}
+                    className={`w-full rounded-xl px-3 py-2 border ${inputClass}`}
+                  />
+                </div>
+              </div>
+              <div className="grid grid-cols-1 md:grid-cols-4 gap-2.5">
+                <div>
+                  <label className="block opacity-75 mb-1 font-bold">Given Date</label>
+                  <input
+                    type="date"
+                    value={careForm.date}
+                    onChange={(e) => setCareForm({ ...careForm, date: e.target.value })}
+                    className={`w-full rounded-xl px-3 py-2 border ${inputClass}`}
+                  />
+                </div>
+                <div>
+                  <label className="block opacity-75 mb-1 font-bold">Next Due Date (Optional)</label>
+                  <input
+                    type="date"
+                    value={careForm.nextDueDate}
+                    onChange={(e) => setCareForm({ ...careForm, nextDueDate: e.target.value })}
+                    className={`w-full rounded-xl px-3 py-2 border ${inputClass}`}
+                  />
+                </div>
+                <div>
+                  <label className="block opacity-75 mb-1 font-bold">Dose / Symptom / Vet Note</label>
+                  <input
+                    type="text"
+                    placeholder="e.g. 2ml IM / fever & udder check"
+                    value={careForm.notes}
+                    onChange={(e) => setCareForm({ ...careForm, notes: e.target.value })}
+                    className={`w-full rounded-xl px-3 py-2 border ${inputClass}`}
+                  />
+                </div>
+                <div className="flex items-end">
+                  <button type="submit" className="w-full rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold px-3 py-2">
+                    Save Animal Record
+                  </button>
+                </div>
+              </div>
+            </form>
+
+            {careLogs.length > 0 && (
+              <div className="space-y-2">
+                <p className="font-bold text-xs uppercase opacity-75">Recorded Cattle Vaccinations & Treatments ({careLogs.length})</p>
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5 text-xs">
+                  {careLogs.map((item) => (
+                    <div key={item.id} className="p-3.5 rounded-2xl border border-current/10 flex items-start justify-between gap-3">
+                      <div className="space-y-0.5">
+                        <p className="font-black text-emerald-400">{item.animalLabel}</p>
+                        <p className="font-bold">[{item.recordType}] {item.name} <span className="opacity-65 font-normal">({item.animalCategory})</span></p>
+                        <p className="opacity-75">Date: {item.date || "-"} {item.nextDueDate ? `• Next Due: ${item.nextDueDate}` : ""}</p>
+                        {item.notes && <p className="opacity-80">Note: {item.notes}</p>}
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setCareLogs((prev) => prev.filter((x) => x.id !== item.id))}
+                        className="text-rose-400 hover:underline text-[11px] font-bold shrink-0"
+                      >
+                        Remove
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
                 <p className="text-xs opacity-75">Track age-wise vaccination milestones and mark completed doses.</p>
               </div>
             </div>
