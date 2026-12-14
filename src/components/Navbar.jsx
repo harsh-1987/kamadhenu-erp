@@ -68,15 +68,16 @@ export default function Navbar({
           <span>{lang === 'en' ? 'हिन्दी' : 'English'}</span>
         </button>
 
-        {/* Super Admin Portal */}
-        <button
-          type="button"
-          onClick={() => setCurrentView('superadmin')}
-          className="px-3 py-1.5 rounded-xl bg-purple-600/20 text-purple-400 border border-purple-500/30 hover:bg-purple-600/30 text-xs font-bold flex items-center space-x-1"
-        >
-          <Shield size={14} />
-          <span>{t.superAdminBtn}</span>
-        </button>
+        {currentView === 'landing' && !loginRole && (
+          <button
+            type="button"
+            onClick={() => setCurrentView('superadmin')}
+            className="px-3 py-1.5 rounded-xl bg-purple-600/20 text-purple-400 border border-purple-500/30 hover:bg-purple-600/30 text-xs font-bold flex items-center space-x-1"
+          >
+            <Shield size={14} />
+            <span>{t.superAdminBtn}</span>
+          </button>
+        )}
           {/* Auth / Logout CTA */}
           {currentView === 'app' || Boolean(loginRole) ? (
             <button

@@ -6,6 +6,37 @@ import {
 import { PLAN_LIMITS } from '../../data/translations';
 import FeedAdvisor from './FeedAdvisor';
 
+const INITIAL_VACCINATIONS = [
+  { id: "v1", vaccine: "FMD (Foot & Mouth Disease)", ageStage: "4+ Months (Every 6 Months)", dueWindow: "Pre-monsoon & Post-monsoon", done: false },
+  { id: "v2", vaccine: "HS (Hemorrhagic Septicemia)", ageStage: "6+ Months (Annual / Pre-monsoon)", dueWindow: "Before monsoon onset", done: false },
+  { id: "v3", vaccine: "BQ (Black Quarter)", ageStage: "6–36 Months (Annual)", dueWindow: "Before monsoon onset", done: false },
+  { id: "v4", vaccine: "Brucellosis (Calfhood)", ageStage: "4–8 Months (Female Calves Once)", dueWindow: "Once in lifetime", done: false },
+  { id: "v5", vaccine: "Theileriosis / Deworming", ageStage: "Calf & Adult Periodic", dueWindow: "Quarterly deworming / seasonal", done: false }
+];
+
+const DISEASE_SYMPTOM_GUIDE = [
+  {
+    issue: "Mastitis (थनैला)",
+    symptoms: "Swollen/warm udder, clotted/watery milk, drop in milk yield, pain on touch",
+    action: "Frequent complete stripping/milking, warm/cold compress, hygiene sanitization; consult vet for intramammary/systemic therapy & milk withdrawal check."
+  },
+  {
+    issue: "Bloat / Tympany (अफारा)",
+    symptoms: "Left flank distension/swelling, discomfort, kicking at belly, laboured breathing",
+    action: "Stop lush/wet legume feeding immediately, keep animal walking gently, use anti-bloat/simethicone guidance; seek urgent vet care in severe bloat."
+  },
+  {
+    issue: "Fever / Tick Fever / FMD Alert",
+    symptoms: "High temperature, lethargy, off-feed, drooling or mouth/foot lesions, ticks",
+    action: "Isolate sick animal, provide cool shade & electrolytes/water, check ticks; consult veterinarian promptly for diagnosis & prescription."
+  },
+  {
+    issue: "Diarrhea / Calf Scours (दस्त)",
+    symptoms: "Watery/loose dung, dehydration, sunken eyes, weakness (especially in calves)",
+    action: "Oral rehydration (ORS/electrolytes) & clean water, maintain warmth/hygiene; consult vet if blood, fever, or persistent dehydration occurs."
+  }
+];
+
 export default function FarmDashboard({
   activeFarm, updateFarmCows, t, initialRole = null,
   onRoleChange = null,cardClass, inputClass, showToast, onUpgradePlan
@@ -42,6 +73,22 @@ export default function FarmDashboard({
     return r;
   };
   const [activeTab, setActiveTab] = useState('dashboard');
+  const [vaccinations, setVaccinations] = useState(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem("kamadhenu_vaccinations_v1") || "null");
+      return Array.isArray(saved) && saved.length ? saved : INITIAL_VACCINATIONS;
+    } catch {
+      return INITIAL_VACCINATIONS;
+    }
+  });
+  const [newVax, setNewVax] = useState({ vaccine: "", ageStage: "6+ Months", dueWindow: "Scheduled" });
+  const [symptomQuery, setSymptomQuery] = useState("");
+
+  useEffect(() => {
+    try {
+      localStorage.setItem("kamadhenu_vaccinations_v1", JSON.stringify(vaccinations));
+    } catch {}
+  }, [vaccinations]);
   const [authRole, setAuthRole] = useState(() => normalizeRole(initialRole) || (isPaidPlan ? null : 'ADMIN'));
   useEffect(() => {
     setCurrentAdminPin(activeFarm.pin || '1234');
@@ -466,6 +513,7 @@ export default function FarmDashboard({
         { id: 'herd', label: `${t.herd} (${cows.length})`, icon: ShieldCheck },
         { id: 'ops', label: t.ops, icon: Calculator },
         { id: 'feedadvisor', label: '🌾 Cow Diet & Ration', icon: Wheat },
+        { id: 'health', label: '💉 Vaccination & Care', icon: ShieldCheck },
         { id: 'hrms', label: `${t.hrms} (${employees.length})`, icon: Users },
         { id: 'finance', label: t.finance, icon: Lock }
       ];
@@ -880,6 +928,127 @@ export default function FarmDashboard({
                 </div>
               </>
             )}
+          </div>
+        </div>
+      )}
+
+      
+      {/* TAB: VACCINATION SCHEDULE & SYMPTOM / MEDICINE CARE GUIDE */}
+      {activeTab === 'health' && (
+        <div className="space-y-6">
+          <div className={`p-6 rounded-3xl border space-y-4 ${cardClass}`}>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h3 className="text-lg font-black">Cattle Vaccination & Age Schedule</h3>
+                <p className="text-xs opacity-75">Track age-wise vaccination milestones and mark completed doses.</p>
+              </div>
+            </div>
+
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (!newVax.vaccine.trim()) return;
+                setVaccinations((prev) => [
+                  {
+                    id: "vax-" + Date.now(),
+                    vaccine: newVax.vaccine.trim(),
+                    ageStage: newVax.ageStage.trim() || "All Ages",
+                    dueWindow: newVax.dueWindow.trim() || "As scheduled",
+                    done: false
+                  },
+                  ...prev
+                ]);
+                setNewVax({ vaccine: "", ageStage: "6+ Months", dueWindow: "Scheduled" });
+              }}
+              className="grid grid-cols-1 md:grid-cols-4 gap-2.5 text-xs"
+            >
+              <input
+                type="text"
+                required
+                placeholder="Vaccine Name (e.g. FMD / Deworming)"
+                value={newVax.vaccine}
+                onChange={(e) => setNewVax({ ...newVax, vaccine: e.target.value })}
+                className={`rounded-xl px-3 py-2 border ${inputClass}`}
+              />
+              <input
+                type="text"
+                placeholder="Age / Group (e.g. 4–8 Months)"
+                value={newVax.ageStage}
+                onChange={(e) => setNewVax({ ...newVax, ageStage: e.target.value })}
+                className={`rounded-xl px-3 py-2 border ${inputClass}`}
+              />
+              <input
+                type="text"
+                placeholder="Due Timing / Season"
+                value={newVax.dueWindow}
+                onChange={(e) => setNewVax({ ...newVax, dueWindow: e.target.value })}
+                className={`rounded-xl px-3 py-2 border ${inputClass}`}
+              />
+              <button type="submit" className="rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold px-3 py-2">
+                + Add Vaccine Schedule
+              </button>
+            </form>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+              {vaccinations.map((v) => (
+                <div key={v.id} className="p-4 rounded-2xl border border-current/10 flex items-center justify-between gap-3">
+                  <div className="space-y-1">
+                    <p className="font-bold text-sm">{v.vaccine}</p>
+                    <p className="text-xs opacity-75">Age / Stage: <strong>{v.ageStage}</strong></p>
+                    <p className="text-xs opacity-70">Timing: {v.dueWindow}</p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setVaccinations((prev) =>
+                        prev.map((item) => (item.id === v.id ? { ...item, done: !item.done } : item))
+                      )
+                    }
+                    className={`px-3 py-1.5 rounded-xl text-xs font-bold ${
+                      v.done
+                        ? "bg-emerald-500/20 text-emerald-400 border border-emerald-500/40"
+                        : "bg-amber-500/20 text-amber-400 border border-amber-500/40"
+                    }`}
+                  >
+                    {v.done ? "✓ Completed" : "Pending"}
+                  </button>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          <div className={`p-6 rounded-3xl border space-y-4 ${cardClass}`}>
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h3 className="text-lg font-black">Disease, Symptom & First-Aid / Medicine Guide</h3>
+                <p className="text-xs opacity-75">Reference guide for common symptoms — always confirm final medicine & dosage with a qualified veterinarian.</p>
+              </div>
+              <input
+                type="text"
+                placeholder="Search symptom or disease..."
+                value={symptomQuery}
+                onChange={(e) => setSymptomQuery(e.target.value)}
+                className={`w-full md:w-64 rounded-xl px-3 py-2 text-xs border ${inputClass}`}
+              />
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              {DISEASE_SYMPTOM_GUIDE.filter((d) => {
+                const q = symptomQuery.trim().toLowerCase();
+                if (!q) return true;
+                return (
+                  d.issue.toLowerCase().includes(q) ||
+                  d.symptoms.toLowerCase().includes(q) ||
+                  d.action.toLowerCase().includes(q)
+                );
+              }).map((d) => (
+                <div key={d.issue} className="p-4 rounded-2xl border border-current/10 space-y-1.5">
+                  <h4 className="font-black text-sm text-emerald-400">{d.issue}</h4>
+                  <p className="text-xs"><strong className="opacity-80">Symptoms:</strong> {d.symptoms}</p>
+                  <p className="text-xs opacity-85"><strong className="opacity-90">Care / Medicine Note:</strong> {d.action}</p>
+                </div>
+              ))}
+            </div>
           </div>
         </div>
       )}
