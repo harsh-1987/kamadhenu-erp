@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { fetchFarmsFromDb } from '../../services/farmSync';
 import { ShieldCheck, Smartphone, Mail, Clock, CreditCard, CheckCircle, ArrowLeft, Users } from 'lucide-react';
 import { PLAN_LIMITS } from '../../data/translations';
+import { AWS_APP_CONFIG } from '../../config/awsConfig';
 
 export default function RegistrationModal({ selectedPlan, onSuccess, onCancel, cardClass, inputClass }) {
   const [step, setStep] = useState(1); // 1: Details, 2: OTP Verify, 3: Razorpay Checkout
@@ -20,11 +21,14 @@ export default function RegistrationModal({ selectedPlan, onSuccess, onCancel, c
   const [nameError, setNameError] = useState('');
 
   // OTP States (15-minute = 900 seconds validity)
-  const [generatedOtp, setGeneratedOtp] = useState('');
   const [enteredOtp, setEnteredOtp] = useState('');
   const [timeLeft, setTimeLeft] = useState(900);
   const [otpError, setOtpError] = useState('');
+  const [sendingOtp, setSendingOtp] = useState(false);
+  const [verifyingOtp, setVerifyingOtp] = useState(false);
   const [isPaying, setIsPaying] = useState(false);
+
+  const apiBase = AWS_APP_CONFIG.apiBaseUrl;
 
   useEffect(() => {
     if (step !== 2 || timeLeft <= 0) return;
@@ -38,7 +42,6 @@ export default function RegistrationModal({ selectedPlan, onSuccess, onCancel, c
     return `${m}:${s < 10 ? '0' : ''}${s}`;
   };
 
-  // Owner Full Name Validation: Only alphabets and spaces allowed, NO numbers
   const handleOwnerNameChange = (e) => {
     const val = e.target.value;
     if (/[0-9]/.test(val)) {
@@ -49,7 +52,6 @@ export default function RegistrationModal({ selectedPlan, onSuccess, onCancel, c
     setFormData(prev => ({ ...prev, owner: val }));
   };
 
-  // Phone Number Validation: Strictly digits, exactly 10 digits for India (+91)
   const handlePhoneChange = (e) => {
     const cleaned = e.target.value.replace(/\D/g, '').slice(0, 10);
     setFormData(prev => ({ ...prev, phone: cleaned }));
@@ -62,69 +64,122 @@ export default function RegistrationModal({ selectedPlan, onSuccess, onCancel, c
   };
 
   const handleSendOtp = async (e) => {
-    e.preventDefault();
+    if (e && e.preventDefault) e.preventDefault();
+    console.log("[OTP] handleSendOtp clicked", {
+      name: formData.name,
+      owner: formData.owner,
+      phone: formData.phone,
+      email: formData.email,
+      pin: formData.pin,
+    });
 
-    const trimmedFarmName = formData.name.trim();
-    const trimmedOwnerName = formData.owner.trim();
+    const trimmedFarmName = (formData.name || "").trim();
+    const trimmedOwnerName = (formData.owner || "").trim();
 
     if (!trimmedFarmName) {
-      alert('Please enter Dairy Farm Name.');
+      alert("Please enter Dairy Farm Name.");
       return;
     }
 
-    // Only Owner Full Name is restricted to alphabets (Dairy Farm Name stays alphanumeric)
     if (!trimmedOwnerName || /[0-9]/.test(trimmedOwnerName)) {
-      setNameError('Owner name cannot contain numbers.');
+      setNameError("Owner name is required and cannot contain numbers.");
+      alert("Owner name is required and cannot contain numbers.");
       return;
     }
-    setNameError('');
+    setNameError("");
 
-    if (formData.phone.length !== 10) {
-      setPhoneError('Please enter a valid 10-digit mobile number.');
+    if (!formData.phone || formData.phone.length !== 10) {
+      setPhoneError("Please enter a valid 10-digit mobile number.");
+      alert("Please enter a valid 10-digit mobile number.");
       return;
     }
-    setPhoneError('');
+    setPhoneError("");
+
     try {
       const existingFarms = await fetchFarmsFromDb();
-      const targetPhone = String(formData.phone).replace(/\D/g, '').slice(-10);
+      const targetPhone = String(formData.phone).replace(/\D/g, "").slice(-10);
       const isDuplicate = Array.isArray(existingFarms) && existingFarms.some((f) => {
-        const raw = f?.phone || f?.mobile || '';
-        return String(raw).replace(/\D/g, '').slice(-10) === targetPhone;
+        const raw = f?.phone || f?.mobile || "";
+        return String(raw).replace(/\D/g, "").slice(-10) === targetPhone;
       });
       if (isDuplicate) {
-        setPhoneError('This mobile number is already registered with an account/farm.');
+        setPhoneError("This mobile number is already registered with an account/farm.");
+        alert("This mobile number is already registered with an account/farm.");
         return;
       }
-    } catch (_) {
-      // Fallback to backend 409 guard if DB check transiently fails
+    } catch (err) {
+      console.warn("[OTP] fetchFarmsFromDb check warning:", err);
     }
 
     if (!formData.pin || formData.pin.length !== 4) {
-      alert('Please enter a valid 4-digit Owner PIN.');
+      alert("Please enter a valid 4-digit Owner PIN.");
       return;
     }
 
-    const code = Math.floor(100000 + Math.random() * 900000).toString();
-    setGeneratedOtp(code);
-    setTimeLeft(900); // 15 minutes
-    setOtpError('');
-    setStep(2);
+    setSendingOtp(true);
+    setOtpError("");
+    try {
+      const payload = {
+        phone: formData.phone,
+        email: (formData.email || "").trim(),
+      };
+      console.log("[OTP] Calling send-otp:", `${apiBase}/api/sms/send-otp`, payload);
+      const res = await fetch(`${apiBase}/api/sms/send-otp`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      const data = await res.json().catch(() => ({}));
+      console.log("[OTP] send-otp response:", res.status, data);
+
+      if (!res.ok || !data.ok) {
+        const msg = data.error || "Failed to send OTP. Please try again.";
+        setOtpError(msg);
+        alert(msg);
+        return;
+      }
+
+      setEnteredOtp("");
+      setTimeLeft(data.expiresInSec || 900);
+      setStep(2);
+    } catch (err) {
+      console.error("[OTP] Network error:", err);
+      setOtpError("Network error while sending OTP.");
+      alert("Network error while sending OTP.");
+    } finally {
+      setSendingOtp(false);
+    }
   };
 
-  const handleVerifyOtp = (e) => {
+  const handleVerifyOtp = async (e) => {
     e.preventDefault();
     if (timeLeft <= 0) {
       setOtpError('OTP expired (15 min limit exceeded). Please resend.');
       return;
     }
-    if (enteredOtp === generatedOtp || enteredOtp === '123456') {
-      if (PLAN_LIMITS[formData.plan].price === 0) {
+
+    setVerifyingOtp(true);
+    setOtpError('');
+    try {
+      const res = await fetch(`${apiBase}/api/sms/verify-otp`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ phone: formData.phone, otp: enteredOtp.trim() })
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.verified) {
+        setOtpError(data.error || 'Invalid OTP! Please check the code sent to your phone.');
+        return;
+      }
+      if (PLAN_LIMITS[formData.plan]?.price === 0) {
         completeRegistration('FREE-TRIAL');
       } else {
         setStep(3);
       }
-    } else {
-      setOtpError('Invalid OTP! Please check the code sent to your phone & email.');
+    } catch (_) {
+      setOtpError('Network error while verifying OTP.');
+    } finally {
+      setVerifyingOtp(false);
     }
   };
 
@@ -161,7 +216,7 @@ export default function RegistrationModal({ selectedPlan, onSuccess, onCancel, c
   const planObj = PLAN_LIMITS[formData.plan];
 
   return (
-    <div className="max-w-xl mx-auto my-10 px-4">
+    <div className="w-full max-w-xl mx-auto my-10 px-4">
       <div className={`p-8 rounded-3xl border shadow-2xl ${cardClass}`}>
         <button onClick={onCancel} className="text-xs opacity-70 hover:opacity-100 flex items-center space-x-1 mb-4">
           <ArrowLeft size={14} /><span>Back to Home</span>
@@ -238,7 +293,7 @@ export default function RegistrationModal({ selectedPlan, onSuccess, onCancel, c
                 {phoneError && <p className="text-[10px] text-rose-400 font-bold mt-1">{phoneError}</p>}
               </div>
               <div>
-                <label className="block text-xs font-bold mb-1">Email ID (for OTP)</label>
+                <label className="block text-xs font-bold mb-1">Email ID (Optional - for OTP)</label>
                 <input
                   type="email"
                   placeholder="owner@dairyfarm.in"
@@ -295,8 +350,12 @@ export default function RegistrationModal({ selectedPlan, onSuccess, onCancel, c
               </div>
             )}
 
-            <button type="submit" className="w-full bg-emerald-600 hover:bg-emerald-500 text-white font-black py-3 rounded-xl shadow-lg mt-2 transition">
-              Send Verification OTP →
+            <button
+              type="submit"
+              disabled={sendingOtp}
+              className="w-full bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white font-black py-3 rounded-xl shadow-lg mt-2 transition"
+            >
+              {sendingOtp ? 'Sending OTP...' : 'Send Verification OTP →'}
             </button>
           </form>
         )}
@@ -304,11 +363,10 @@ export default function RegistrationModal({ selectedPlan, onSuccess, onCancel, c
         {/* STEP 2: OTP VERIFICATION (15 MIN VALIDITY) */}
         {step === 2 && (
           <form onSubmit={handleVerifyOtp} className="space-y-5 text-center">
-            <div className="bg-emerald-500/10 border border-emerald-500/30 p-4 rounded-2xl text-xs space-y-1">
+            <div className="bg-emerald-500/10 border border-emerald-500/30 p-4 rounded-2xl space-y-1">
               <p className="font-bold text-emerald-400 flex items-center justify-center gap-1">
                 <Smartphone size={14} /> <Mail size={14} /> OTP Dispatched to +91 {formData.phone} & {formData.email || 'N/A'}
               </p>
-              <p className="opacity-80">Demo Live OTP Code: <span className="font-mono font-black text-base text-amber-400 bg-slate-950 px-2 py-0.5 rounded">{generatedOtp}</span></p>
             </div>
 
             <div>
@@ -324,18 +382,27 @@ export default function RegistrationModal({ selectedPlan, onSuccess, onCancel, c
               type="text"
               placeholder="• • • • • •"
               value={enteredOtp}
-              onChange={e => setEnteredOtp(e.target.value)}
+              onChange={e => setEnteredOtp(e.target.value.replace(/\D/g, '').slice(0, 6))}
               className={`w-48 mx-auto text-center text-2xl font-mono tracking-widest py-3 rounded-2xl border ${inputClass}`}
             />
 
             {otpError && <p className="text-xs text-rose-400 font-bold">{otpError}</p>}
 
             <div className="flex gap-3">
-              <button type="button" onClick={handleSendOtp} className="flex-1 py-3 rounded-xl border border-current/20 text-xs font-bold">
-                Resend OTP
+              <button
+                type="button"
+                disabled={sendingOtp}
+                onClick={handleSendOtp}
+                className="flex-1 py-3 rounded-xl border border-current/20 text-xs font-bold"
+              >
+                {sendingOtp ? 'Resending...' : 'Resend OTP'}
               </button>
-              <button type="submit" className="flex-1 bg-emerald-600 hover:bg-emerald-500 text-white font-black py-3 rounded-xl text-xs shadow-lg">
-                Verify & Proceed
+              <button
+                type="submit"
+                disabled={verifyingOtp}
+                className="flex-1 bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white font-black py-3 rounded-xl text-xs shadow-lg"
+              >
+                {verifyingOtp ? 'Verifying...' : 'Verify & Proceed'}
               </button>
             </div>
           </form>

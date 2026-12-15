@@ -45,7 +45,11 @@ export default function App() {
   }, [farms]);
 
   useEffect(() => {
-    localStorage.setItem('kamadhenu_active_farm_id', activeFarmId);
+    if (activeFarmId) {
+      localStorage.setItem('kamadhenu_active_farm_id', activeFarmId);
+    } else {
+      localStorage.removeItem('kamadhenu_active_farm_id');
+    }
   }, [activeFarmId]);
 
 
@@ -87,7 +91,7 @@ export default function App() {
     };
   }, []);
 
-  const activeFarm = farms.find((f) => f.id === activeFarmId) || farms[0];
+  const activeFarm = farms.find((f) => String(f.id) === String(activeFarmId)) || farms[0] || null;
   const t = translations[lang] || translations.en;
 
   const showToast = (msg) => {
@@ -118,8 +122,10 @@ export default function App() {
 
   const handleLogout = () => {
     setLoginRole(null);
+    setActiveFarmId(null);
     setCurrentView('landing');
     localStorage.removeItem('kamadhenu_login_role');
+    localStorage.removeItem('kamadhenu_active_farm_id');
     localStorage.setItem('kamadhenu_current_view', 'landing');
     showToast('Logged out successfully.');
   };
@@ -357,11 +363,21 @@ export default function App() {
         <LoginModal
           farms={farms}
           onLoginSuccess={(farm, role) => {
-            setActiveFarmId(farm.id);
-            setLoginRole(role);
-            setCurrentView('app');
-            showToast?.(`Welcome back to ${farm.name}!`);
-          }}
+    if (farm) {
+      setFarms((prev) => {
+        const list = Array.isArray(prev) ? prev : [];
+        const exists = list.some((item) => String(item.id) === String(farm.id));
+        return exists ? list.map((item) => (String(item.id) === String(farm.id) ? { ...item, ...farm } : item)) : [farm, ...list];
+      });
+      setActiveFarmId(farm.id);
+      try { localStorage.setItem("kamadhenu_active_farm_id", String(farm.id)); } catch {}
+    }
+    setLoginRole(role);
+    try { if (role) localStorage.setItem("kamadhenu_login_role", String(role)); } catch {}
+    setCurrentView("app");
+    try { localStorage.setItem("kamadhenu_current_view", "app"); } catch {}
+    showToast?.(`Welcome back to ${farm?.name || "your farm"}!`);
+  }}
           onGoToRegister={() => setCurrentView('register')}
           onCancel={() => setCurrentView('landing')}
           cardClass={cardClass}
@@ -370,7 +386,34 @@ export default function App() {
         />
       )}
 
-      {currentView === 'app' && (
+      {currentView === 'app' && !loginRole && (
+        <LoginModal
+          farms={farms}
+          onLoginSuccess={(farm, role) => {
+    if (farm) {
+      setFarms((prev) => {
+        const list = Array.isArray(prev) ? prev : [];
+        const exists = list.some((item) => String(item.id) === String(farm.id));
+        return exists ? list.map((item) => (String(item.id) === String(farm.id) ? { ...item, ...farm } : item)) : [farm, ...list];
+      });
+      setActiveFarmId(farm.id);
+      try { localStorage.setItem("kamadhenu_active_farm_id", String(farm.id)); } catch {}
+    }
+    setLoginRole(role);
+    try { if (role) localStorage.setItem("kamadhenu_login_role", String(role)); } catch {}
+    setCurrentView("app");
+    try { localStorage.setItem("kamadhenu_current_view", "app"); } catch {}
+    showToast?.(`Welcome back to ${farm?.name || "your farm"}!`);
+  }}
+          onGoToRegister={() => setCurrentView('register')}
+          onCancel={() => setCurrentView('landing')}
+          cardClass={cardClass}
+          inputClass={inputClass}
+          showToast={showToast}
+        />
+      )}
+
+      {currentView === 'app' && loginRole && activeFarm && (
         <div>
           <div className="max-w-7xl mx-auto px-6 pt-4">
             <div className="bg-emerald-600/10 border border-emerald-500/30 px-5 py-3 rounded-2xl flex flex-wrap items-center justify-between gap-3 text-xs">

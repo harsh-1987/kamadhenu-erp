@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Shield, Building, IndianRupee, Users, CheckCircle, Lock } from 'lucide-react';
 import { PLAN_LIMITS } from '../../data/translations';
+import { AWS_APP_CONFIG } from '../../config/awsConfig';
 
 export default function SuperAdminDashboard({ farms, setFarms, cardClass, inputClass, onBack }) {
   const [isAdminAuth, setIsAdminAuth] = useState(false);
@@ -43,15 +44,31 @@ export default function SuperAdminDashboard({ farms, setFarms, cardClass, inputC
     setFarms(farms.map(f => f.id === id ? { ...f, status: f.status === 'Active' ? 'Suspended' : 'Active' } : f));
   };
   // Handle delete farm 
-  const handleDeleteFarm = (farmId) => {
-  const updated = farms.filter((f) => f.id !== farmId);
-  setFarms(updated);
-  localStorage.setItem('kamadhenu_multi_farms_v2', JSON.stringify(updated));
-  if (activeFarm?.id === farmId) {
-    setActiveFarm(updated[0] || null);
-  }
-  showToast('🗑️ Farm permanently deleted!');
-};
+  const handleDeleteFarm = async (farmId) => {
+    const apiBase = AWS_APP_CONFIG.apiBaseUrl;
+    try {
+      const res = await fetch(`${apiBase}/api/farms/${encodeURIComponent(farmId)}`, {
+        method: "DELETE",
+      });
+      if (!res.ok && res.status !== 404) {
+        const errData = await res.json().catch(() => ({}));
+        alert(errData.error || "Failed to delete farm from server.");
+        return;
+      }
+    } catch (_) {
+      alert("Network error while deleting farm from server.");
+      return;
+    }
+
+    setFarms((prev) => {
+      const updated = prev.filter((f) => String(f.id) !== String(farmId));
+      try {
+        localStorage.setItem("kamadhenu_multi_farms_v2", JSON.stringify(updated));
+      } catch (_) {}
+      return updated;
+    });
+    alert("Farm permanently deleted!");
+  };
 
   return (
     <div className="max-w-7xl mx-auto px-6 py-8 space-y-6">
@@ -123,9 +140,7 @@ export default function SuperAdminDashboard({ farms, setFarms, cardClass, inputC
                     className="px-3 py-1 rounded-lg border border-current/20 hover:bg-current/10 font-bold"
                   >
                     {farm.status === 'Active' ? 'Suspend' : 'Activate'}
-                  </button>
-                 // delete button action 
-                  <button
+                  </button><button
                   type="button"
                   onClick={() => {
                     if (window.confirm(`Are you sure you want to permanently delete "${farm.name}"?`)) {
