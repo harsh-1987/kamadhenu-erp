@@ -93,19 +93,14 @@ export default function App() {
   };
 
   // Multi-Tenant Farms Database in localStorage
-  const [farms, setFarms] = useState(() => {
-    const saved = localStorage.getItem('kamadhenu_multi_farms_v2');
-    return saved ? JSON.parse(saved) : INITIAL_FARMS;
-  });
+  const [farms, setFarms] = useState([]);
 
   const [activeFarmId, setActiveFarmId] = useState(() => {
     return localStorage.getItem('kamadhenu_active_farm_id') || INITIAL_FARMS[0].id;
   });
   const [loginRole, setLoginRole] = useState(() => localStorage.getItem('kamadhenu_login_role') || null);
 
-  useEffect(() => {
-    localStorage.setItem('kamadhenu_multi_farms_v2', JSON.stringify(farms));
-  }, [farms]);
+  
 
   useEffect(() => {
     if (activeFarmId) {
@@ -203,7 +198,7 @@ export default function App() {
           )
         : [updatedFarm, ...list];
       try {
-        localStorage.setItem('kamadhenu_multi_farms_v2', JSON.stringify(mergedList));
+        /* DB is source of truth */
       } catch {}
       return mergedList;
     });
@@ -250,7 +245,7 @@ export default function App() {
           }
           const merged = Array.from(byId.values());
           try {
-            localStorage.setItem('kamadhenu_multi_farms_v2', JSON.stringify(merged));
+            /* DB is source of truth */
           } catch {}
           return merged;
         });
