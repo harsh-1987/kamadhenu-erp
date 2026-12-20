@@ -584,32 +584,65 @@ const baseOverhead = inventoryCostTotal;
   };
 
   const handleAddEmployee = async (e) => {
-    const cleanEmpPhone = String(newEmp.phone || '').replace(/\D/g, '');
-    if (cleanEmpPhone.length < 7 || cleanEmpPhone.length > 15) {
-      showToast?.('Please enter a valid phone number (7–15 digits) for staff.');
-      return;
-    }
     e?.preventDefault?.();
-    const cleanPin = String(newEmp.pin || "").replace(/\D/g, "").slice(0, 6);
-    if (cleanPin.length < 4) { showToast?.("Employee ka kam se kam 4-digit PIN daalo"); return; }
-    if (employees.length >= planRules.maxStaff) {
-      showToast(`⚠️ HRMS Limit! ${activeFarm.plan} plan allows max ${planRules.maxStaff} employees. Upgrade to GROWTH for unlimited staff.`);
+    const digitsPhone = String(newEmp.phone || '').replace(/\D/g, '');
+    if (digitsPhone.length < 7 || digitsPhone.length > 15) {
+      showToast?.('Please enter a valid phone number (7-15 digits) for staff.');
       return;
     }
-    const cleanPhone = String(newEmp.phone || '').replace(/\D/g, '').slice(-10);
-    const nextEmployees = [...employees, {
-      id: Date.now(),
-      name: String(newEmp.name || '').trim(),
-      phone: cleanPhone,
-      role: newEmp.role || 'Farm Hand',
-      salary: Number(newEmp.salary) || 10000,
-      pin: cleanPin,
-      active: true
-    }];
+    const cleanPin = String(newEmp.pin || '').replace(/\D/g, '').slice(0, 6);
+    if (cleanPin.length < 4) {
+      showToast?.('Employee ka kam se kam 4-digit PIN daalo');
+      return;
+    }
+
+    const isEditing = Boolean(editingEmpId);
+    if (!isEditing && employees.length >= planRules.maxStaff) {
+      showToast?.(`HRMS Limit! ${activeFarm.plan} plan allows max ${planRules.maxStaff} employees. Upgrade to GROWTH for unlimited staff.`);
+      return;
+    }
+
+    const nextEmployees = isEditing
+      ? employees.map((emp) =>
+          String(emp.id) === String(editingEmpId)
+            ? {
+                ...emp,
+                name: String(newEmp.name || '').trim() || emp.name,
+                phone: digitsPhone,
+                role: newEmp.role || emp.role || 'Farm Hand',
+                salary: Number(newEmp.salary) || emp.salary || 10000,
+                pin: cleanPin,
+                active: emp.active !== false,
+              }
+            : emp
+        )
+      : [
+          ...employees,
+          {
+            id: Date.now(),
+            name: String(newEmp.name || '').trim(),
+            phone: digitsPhone,
+            role: newEmp.role || 'Farm Hand',
+            salary: Number(newEmp.salary) || 10000,
+            pin: cleanPin,
+            active: true,
+          },
+        ];
+
     setEmployees(nextEmployees);
-    await syncFarmPayload(activeFarm?.id, { employees: nextEmployees, payload: { ...(activeFarm?.payload || {}), employees: nextEmployees } });
+    const nextPayload = { ...(activeFarm?.payload || {}), employees: nextEmployees };
+    const saved = await syncFarmPayload(activeFarm?.id, {
+      employees: nextEmployees,
+      payload: nextPayload,
+    });
+    const row = saved?.data || saved;
+    if (row && row.id && typeof onFarmSynced === 'function') {
+      onFarmSynced(row);
+    }
+
+    setEditingEmpId(null);
     setNewEmp({ name: '', phone: '', role: '', salary: '', pin: '' });
-    showToast('👷 Employee added to HRMS!');
+    showToast?.(isEditing ? 'HRMS employee updated!' : 'Employee added to HRMS!');
   };
 
   // =========================================================================
