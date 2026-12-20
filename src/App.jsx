@@ -220,6 +220,13 @@ export default function App() {
 
     (async () => {
       try {
+        const hasSession = Boolean(
+          localStorage.getItem('kamadhenu_auth_token') ||
+          localStorage.getItem('kamadhenu_session') ||
+          localStorage.getItem('kamadhenu_active_farm_id') ||
+          activeFarmId
+        );
+        if (!hasSession) return;
         const res = await fetch(`${apiRoot}/api/farms`, { cache: 'no-store' });
         if (!res.ok) return;
         const json = await res.json().catch(() => null);

@@ -583,10 +583,10 @@ const baseOverhead = inventoryCostTotal;
     syncFarmPayload(activeFarm.id, { payload: nextPatch });
   };
 
-  const handleAddEmployee = (e) => {
+  const handleAddEmployee = async (e) => {
+    e?.preventDefault?.();
     const cleanPin = String(newEmp.pin || "").replace(/\D/g, "").slice(0, 6);
     if (cleanPin.length < 4) { showToast?.("Employee ka kam se kam 4-digit PIN daalo"); return; }
-    e.preventDefault();
     if (employees.length >= planRules.maxStaff) {
       showToast(`⚠️ HRMS Limit! ${activeFarm.plan} plan allows max ${planRules.maxStaff} employees. Upgrade to GROWTH for unlimited staff.`);
       return;
@@ -602,7 +602,7 @@ const baseOverhead = inventoryCostTotal;
       active: true
     }];
     setEmployees(nextEmployees);
-    syncFarmPayload(activeFarm?.id, { employees: nextEmployees, payload: { ...(activeFarm?.payload || {}), employees: nextEmployees } });
+    await syncFarmPayload(activeFarm?.id, { employees: nextEmployees, payload: { ...(activeFarm?.payload || {}), employees: nextEmployees } });
     setNewEmp({ name: '', phone: '', role: '', salary: '', pin: '' });
     showToast('👷 Employee added to HRMS!');
   };
