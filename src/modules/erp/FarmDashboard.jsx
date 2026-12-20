@@ -1678,7 +1678,7 @@ const selectedProductObj = dairyProducts.find(p => p.id === newLogEntry.productI
               <Lock className="mx-auto text-amber-400" size={32} />
               <h3 className="text-xl font-black">HRMS & Staff Payroll Locked on FREE Tier</h3>
               <p className="text-xs opacity-75">Upgrade to STARTER (up to 2 staff) or GROWTH (unlimited staff) to manage payroll and milk perks.</p>
-              <button onClick={onUpgradePlan} className="bg-emerald-600 text-white font-bold px-6 py-2.5 rounded-xl text-xs">Upgrade Plan</button>)}
+              <button onClick={onUpgradePlan} className="bg-emerald-600 text-white font-bold px-6 py-2.5 rounded-xl text-xs">Upgrade Plan</button>
             </div>
           ) : (
             <>
