@@ -1748,12 +1748,12 @@ const selectedProductObj = dairyProducts.find(p => p.id === newLogEntry.productI
                 <button type="button" onClick={() => { const nextPin = window.prompt(`Enter a new 4–6 digit PIN for ${emp.name}:`, emp.pin || ""); if (!nextPin) return; const clean = nextPin.replace(/\D/g, "").slice(0, 6); if (clean.length < 4) return; const nextEmps = employees.map(x => x.id === emp.id ? { ...x, pin: clean, active: true } : x); setEmployees(nextEmps); syncFarmPayload?.(activeFarm?.id, { employees: nextEmps, payload: { ...(activeFarm?.payload || {}), employees: nextEmps } }); showToast?.("PIN updated"); }} className="px-2.5 py-1 rounded-lg bg-amber-500/15 text-amber-300 border border-amber-400/30 font-semibold">
                   Reset PIN
                 </button>
-                <button type="button" onClick={() => setEmployees(prev => prev.map(x => x.id === emp.id ? { ...x, active: x.active === false ? true : false } : x))} className="px-2.5 py-1 rounded-lg border border-current/20 font-semibold">
+                <button type="button" onClick={async () => { const nextEmps = employees.map(x => x.id === emp.id ? { ...x, active: x.active === false ? true : false } : x); setEmployees(nextEmps); const saved = await syncFarmPayload?.(activeFarm?.id, { employees: nextEmps, payload: { ...(activeFarm?.payload || {}), employees: nextEmps } }); const row = saved?.data || saved; if (row?.id && typeof onFarmSynced === "function") onFarmSynced(row); showToast?.("Staff status updated"); }} className="px-2.5 py-1 rounded-lg border border-current/20 font-semibold">
                   {emp.active === false ? "Enable" : "Disable"}
                 </button>
               </div>
                     </div>
-                    <button onClick={() => setEmployees(employees.filter(e => e.id !== emp.id))} className="text-rose-400"><Trash2 size={16} /></button>
+                    <button type="button" onClick={async () => { const nextEmps = employees.filter(e => e.id !== emp.id); setEmployees(nextEmps); const saved = await syncFarmPayload?.(activeFarm?.id, { employees: nextEmps, payload: { ...(activeFarm?.payload || {}), employees: nextEmps } }); const row = saved?.data || saved; if (row?.id && typeof onFarmSynced === "function") onFarmSynced(row); showToast?.("Employee removed"); }} className="text-rose-400"><Trash2 size={16} /></button>
                   </div>
                 ))}
               </div>
