@@ -585,8 +585,8 @@ const baseOverhead = inventoryCostTotal;
 
   const handleAddEmployee = async (e) => {
     const cleanEmpPhone = String(newEmp.phone || '').replace(/\D/g, '');
-    if (cleanEmpPhone.length !== 10) {
-      showToast?.('Please enter a valid 10-digit phone number for staff.');
+    if (cleanEmpPhone.length < 7 || cleanEmpPhone.length > 15) {
+      showToast?.('Please enter a valid phone number (7–15 digits) for staff.');
       return;
     }
     e?.preventDefault?.();

@@ -59,7 +59,8 @@ const [roleType, setRoleType] = useState('ADMIN'); // 'ADMIN' or 'WORKER'
   const handleLoginSubmit = (e) => {
     e.preventDefault();
 
-    if (phoneInput.length !== 10) {
+    const forgotDigits = String(phoneInput || '').replace(/\D/g, '');
+    if (forgotDigits.length < 7 || forgotDigits.length > 15) {
       showToast?.('⚠️ Please enter a valid 10-digit registered mobile number.');
       return;
     }
