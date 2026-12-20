@@ -584,6 +584,11 @@ const baseOverhead = inventoryCostTotal;
   };
 
   const handleAddEmployee = async (e) => {
+    const cleanEmpPhone = String(newEmp.phone || '').replace(/\D/g, '');
+    if (cleanEmpPhone.length !== 10) {
+      showToast?.('Please enter a valid 10-digit phone number for staff.');
+      return;
+    }
     e?.preventDefault?.();
     const cleanPin = String(newEmp.pin || "").replace(/\D/g, "").slice(0, 6);
     if (cleanPin.length < 4) { showToast?.("Employee ka kam se kam 4-digit PIN daalo"); return; }
