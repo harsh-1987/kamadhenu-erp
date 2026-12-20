@@ -371,7 +371,7 @@ const [employees, setEmployees] = useState([]);
     const pl = activeFarm?.payload || {};
     if (Array.isArray(pl.salesLogs)) setSalesLogs(pl.salesLogs);
     if (Array.isArray(pl.inventory)) setInventory(pl.inventory);
-  }, [activeFarm?.id]);
+  }, [activeFarm?.id, activeFarm?.updatedAt]);
   const [d2dState, setD2dState] = useState({ customers: [], deliveries: [], payments: [] });
   useEffect(() => {
     const remoteD2d = activeFarm?.payload?.d2d;
@@ -386,7 +386,7 @@ const [employees, setEmployees] = useState([]);
 
   useEffect(() => {
     const remoteEmps = activeFarm?.payload?.employees;
-    if (Array.isArray(remoteEmps) && remoteEmps.length > 0) {
+    if (Array.isArray(remoteEmps)) {
       setEmployees(remoteEmps);
     }
   }, [activeFarm?.id]);
