@@ -8,6 +8,7 @@ import {
   formatPriceByRegion,
 } from './config/pricing';
 import { addLactationCycleToCow } from './utils/cattleHistory';
+import { loadDynamicPlans, computeCyclePrice } from './config/planStore';
 import Navbar from './components/Navbar';
 import RegistrationModal from './modules/auth/RegistrationModal';
 import BreedMarketplace from './modules/marketplace/BreedMarketplace';
@@ -24,10 +25,72 @@ export default function App() {
 
   // Configurable Region / Ratecard ('IN' | 'CROSS_BORDER')
   const [region, setRegion] = useState(() => detectDefaultRegion());
-  const activeRatecard = getRatecard(region);
+  const [dynamicPlans, setDynamicPlans] = useState(() => loadDynamicPlans());
+  const [billingCycle, setBillingCycle] = useState('MONTHLY');
+
+  useEffect(() => {
+    const syncPlans = () => setDynamicPlans(loadDynamicPlans());
+    window.addEventListener('kamadhenu-plans-updated', syncPlans);
+    window.addEventListener('storage', syncPlans);
+    return () => {
+      window.removeEventListener('kamadhenu-plans-updated', syncPlans);
+      window.removeEventListener('storage', syncPlans);
+    };
+  }, []);
+  const activeRatecard = getRatecard(region, dynamicPlans);
   const isInternational = region === 'CROSS_BORDER';
 
-  const formatPlanPrice = (planKey) => formatPriceByRegion(planKey, region);
+  const formatPlanPrice = (planKey) => formatPriceByRegion(planKey, region, dynamicPlans);
+
+  const [deviceSessions, setDeviceSessions] = useState(() => {
+    try {
+      return JSON.parse(localStorage.getItem(DEVICE_SESSION_KEY) || '{}');
+    } catch (_) {
+      return {};
+    }
+  });
+  const [deviceLimitPrompt, setDeviceLimitPrompt] = useState(null);
+
+  const registerOrCheckDevice = (farmObj) => {
+    if (!farmObj?.id) return true;
+    const maxDev = getPlanMaxDevices(farmObj.plan, dynamicPlans);
+    const me = getCurrentDeviceInfo();
+    const list = Array.isArray(deviceSessions[farmObj.id]) ? deviceSessions[farmObj.id] : [];
+    const existingIdx = list.findIndex(d => d.id === me.id);
+    const now = Date.now();
+    if (existingIdx !== -1) {
+      const updated = [...list];
+      updated[existingIdx] = { ...updated[existingIdx], lastSeen: now, label: me.label };
+      const nextMap = { ...deviceSessions, [farmObj.id]: updated };
+      setDeviceSessions(nextMap);
+      try { localStorage.setItem(DEVICE_SESSION_KEY, JSON.stringify(nextMap)); } catch (_) {}
+      return true;
+    }
+    if (list.length >= maxDev) {
+      setDeviceLimitPrompt({ farm: farmObj, maxDev, currentDevices: list, incomingDevice: me });
+      return false;
+    }
+    const nextList = [...list, { ...me, lastSeen: now }];
+    const nextMap = { ...deviceSessions, [farmObj.id]: nextList };
+    setDeviceSessions(nextMap);
+    try { localStorage.setItem(DEVICE_SESSION_KEY, JSON.stringify(nextMap)); } catch (_) {}
+    return true;
+  };
+
+  const removeDeviceAndEnter = (farmId, deviceIdToRemove) => {
+    const list = Array.isArray(deviceSessions[farmId]) ? deviceSessions[farmId] : [];
+    const filtered = list.filter(d => d.id !== deviceIdToRemove);
+    const me = getCurrentDeviceInfo();
+    const nextList = [...filtered, { ...me, lastSeen: Date.now() }];
+    const nextMap = { ...deviceSessions, [farmId]: nextList };
+    setDeviceSessions(nextMap);
+    try { localStorage.setItem(DEVICE_SESSION_KEY, JSON.stringify(nextMap)); } catch (_) {}
+    const targetFarm = farms.find(f => f.id === farmId) || deviceLimitPrompt?.farm;
+    setDeviceLimitPrompt(null);
+    if (targetFarm) {
+      setCurrentView('app');
+    }
+  };
 
   // Multi-Tenant Farms Database in localStorage
   const [farms, setFarms] = useState(() => {
@@ -120,6 +183,89 @@ export default function App() {
       ? 'bg-[#031712] border-emerald-700 text-emerald-50'
       : 'bg-slate-900 border-slate-700 text-white';
 
+  const handleFarmSynced = (updatedFarm) => {
+    if (!updatedFarm || !updatedFarm.id) return;
+    setFarms((prev) => {
+      const list = Array.isArray(prev) ? prev : [];
+      const exists = list.some((item) => String(item.id) === String(updatedFarm.id));
+      const mergedList = exists
+        ? list.map((item) =>
+            String(item.id) === String(updatedFarm.id)
+              ? {
+                  ...item,
+                  ...updatedFarm,
+                  payload: {
+                    ...(item.payload || {}),
+                    ...(updatedFarm.payload || {}),
+                  },
+                }
+              : item
+          )
+        : [updatedFarm, ...list];
+      try {
+        localStorage.setItem('kamadhenu_multi_farms_v2', JSON.stringify(mergedList));
+      } catch {}
+      return mergedList;
+    });
+  };
+
+  // KAMADHENU_DB_HYDRATE
+  useEffect(() => {
+    let cancelled = false;
+    const base =
+      (typeof import.meta !== 'undefined' && import.meta.env && import.meta.env.VITE_API_URL) ||
+      window.__KAMADHENU_API_BASE__ ||
+      (window.location.hostname === 'localhost' ? 'http://localhost:4000' : 'https://kamadhenuerp.com');
+    const apiRoot = base.replace(/\/$/, '');
+
+    (async () => {
+      try {
+        const res = await fetch(`${apiRoot}/api/farms`, { cache: 'no-store' });
+        if (!res.ok) return;
+        const json = await res.json().catch(() => null);
+        const rows = Array.isArray(json?.data) ? json.data : [];
+        if (cancelled || rows.length === 0) return;
+
+        setFarms((prev) => {
+          const prevList = Array.isArray(prev) ? prev : [];
+          const byId = new Map(prevList.map((f) => [String(f.id), f]));
+          for (const row of rows) {
+            if (!row?.id) continue;
+            const existing = byId.get(String(row.id)) || {};
+            byId.set(String(row.id), {
+              ...existing,
+              ...row,
+              payload: {
+                ...(existing.payload || {}),
+                ...(row.payload || {}),
+              },
+            });
+          }
+          const merged = Array.from(byId.values());
+          try {
+            localStorage.setItem('kamadhenu_multi_farms_v2', JSON.stringify(merged));
+          } catch {}
+          return merged;
+        });
+
+        if (activeFarmId) {
+          const oneRes = await fetch(`${apiRoot}/api/farms/${encodeURIComponent(activeFarmId)}`, { cache: 'no-store' });
+          if (oneRes.ok) {
+            const oneJson = await oneRes.json().catch(() => null);
+            const oneRow = oneJson?.data;
+            if (!cancelled && oneRow?.id) {
+              handleFarmSynced(oneRow);
+            }
+          }
+        }
+      } catch {}
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [activeFarmId]);
+
   const handleLogout = () => {
     setLoginRole(null);
     setActiveFarmId(null);
@@ -134,8 +280,9 @@ export default function App() {
     const farmWithRegion = {
       ...newFarm,
       region: newFarm.region || region,
-      worker_pin: newFarm.worker_pin || newFarm.workerPin || '0000',
+      worker_pin: newFarm.worker_pin || newFarm.workerPin || null,
     };
+    if (!registerOrCheckDevice(farmWithRegion)) return;
     setFarms([farmWithRegion, ...farms]);
     setActiveFarmId(farmWithRegion.id);
     setLoginRole('OWNER');
@@ -166,56 +313,144 @@ export default function App() {
     showToast('Pregnancy & lactation cycle saved!');
   };
 
+  
+const DEVICE_SESSION_KEY = 'kamadhenu_device_sessions_v1';
+const DEVICE_ID_KEY = 'kamadhenu_this_device_id_v1';
+
+const getCurrentDeviceInfo = () => {
+  try {
+    let id = localStorage.getItem(DEVICE_ID_KEY);
+    if (!id) {
+      id = `dev_${Math.random().toString(36).slice(2, 10)}`;
+      localStorage.setItem(DEVICE_ID_KEY, id);
+    }
+    const ua = navigator.userAgent || '';
+    const os = /Mac/i.test(ua) ? 'MacBook' : /iPhone|iPad/i.test(ua) ? 'iOS' : /Android/i.test(ua) ? 'Android' : /Windows/i.test(ua) ? 'Windows' : 'Browser';
+    const br = /Edg/i.test(ua) ? 'Edge' : /Chrome/i.test(ua) ? 'Chrome' : /Firefox/i.test(ua) ? 'Firefox' : /Safari/i.test(ua) ? 'Safari' : 'Web';
+    return { id, label: `${os} · ${br}` };
+  } catch (_) {
+    return { id: 'dev_default', label: 'Current Device' };
+  }
+};
+
+const getPlanMaxDevices = (planKey, dynamicPlansObj = {}) => {
+  const key = String(planKey || 'FREE').toUpperCase();
+  const fromCfg = Number(dynamicPlansObj?.[key]?.maxDevices);
+  if (!Number.isNaN(fromCfg) && fromCfg > 0) return fromCfg;
+  if (key === 'FREE') return 1;
+  if (key === 'STARTER') return 2;
+  if (key === 'GROWTH') return 4;
+  return 10;
+};
+
+const getDynamicCardPrice = (tierKey) => {
+    if (isInternational) {
+    const baseStr = formatPlanPrice(tierKey);
+    const m = String(baseStr).match(/^([^0-9]*)([0-9.,]+)(.*)$/);
+    if (!m) return baseStr;
+    const [, prefix, numRaw] = m;
+    const monthlyVal = Number(numRaw.replace(/,/g, '')) || 0;
+    const cfg = dynamicPlans[tierKey] || {};
+    if (billingCycle === 'HALF_YEARLY') {
+      const disc = Number(cfg.discount6M ?? 10);
+      const val6 = Math.round(monthlyVal * 6 * (1 - disc / 100));
+      return `${prefix}${val6.toLocaleString()}/6m`;
+    }
+    if (billingCycle === 'ANNUAL') {
+      const disc = Number(cfg.discount12M ?? 20);
+      const val12 = Math.round(monthlyVal * 12 * (1 - disc / 100));
+      return `${prefix}${val12.toLocaleString()}/yr`;
+    }
+    return baseStr;
+  }
+    const cfg = dynamicPlans[tierKey];
+    const baseMonthly = cfg?.price ?? activeRatecard.plans[tierKey]?.price ?? 0;
+    const total = computeCyclePrice(baseMonthly, billingCycle, cfg);
+    if (billingCycle === 'HALF_YEARLY') {
+      return `₹${total.toLocaleString('en-IN')}/6m`;
+    }
+    if (billingCycle === 'ANNUAL') {
+      return `₹${total.toLocaleString('en-IN')}/yr`;
+    }
+    return `₹${total.toLocaleString('en-IN')}/mo`;
+  };
+
+  const buildTierFeatures = (tierKey, fallbackList) => {
+    if (isInternational || !dynamicPlans[tierKey]) return fallbackList;
+    const cfg = dynamicPlans[tierKey];
+    const cowText = cfg.maxCows >= 9999 ? 'Unlimited Cows' : `Up to ${cfg.maxCows} Cows`;
+    const staffText =
+      cfg.maxStaff <= 0
+        ? '❌ No HRMS Staff'
+        : cfg.maxStaff >= 999
+          ? 'Unlimited HRMS Staff'
+          : `HRMS Limit: ${cfg.maxStaff} Staff`;
+    const marketText = cfg.marketplace ? '✅ Public Marketplace Listing' : '❌ No Marketplace Listing';
+    const dairyText = cfg.valueAdd ? '✅ Dahi, Makhan & Ghee Log' : 'Herd & Daily Ops Ledger';
+    const pnlText = cfg.pAndL ? '✅ Full Economics & Net P&L' : 'Core Farm Tracking';
+    const devLimit = Number(cfg.maxDevices ?? (tierKey === 'FREE' ? 1 : tierKey === 'STARTER' ? 2 : tierKey === 'GROWTH' ? 4 : 10));
+  const deviceText = devLimit >= 999 ? '📱 Unlimited Devices' : `📱 Up to ${devLimit} Active ${devLimit === 1 ? 'Device' : 'Devices'}`;
+  return [cowText, staffText, deviceText, marketText, dairyText, pnlText];
+  };
+
   const pricingCards = [
     {
       key: 'FREE',
       title: t.freeTier,
-      price: formatPlanPrice('FREE'),
-      features: [
+      price: getDynamicCardPrice('FREE'),
+      offerTag: dynamicPlans.FREE?.offerTag || '',
+      bonusOffer: dynamicPlans.FREE?.bonusOffer || '',
+      features: buildTierFeatures('FREE', [
         `Up to ${activeRatecard.plans.FREE.maxCows} Cows`,
         'Basic Herd Ledger',
         '❌ No HRMS Staff',
         '❌ No Marketplace Listing',
-      ],
+      ]),
     },
     {
       key: 'STARTER',
       title: t.starterTier,
-      price: formatPlanPrice('STARTER'),
-      features: [
+      price: getDynamicCardPrice('STARTER'),
+      offerTag: dynamicPlans.STARTER?.offerTag || '',
+      bonusOffer: dynamicPlans.STARTER?.bonusOffer || '',
+      features: buildTierFeatures('STARTER', [
         `Up to ${activeRatecard.plans.STARTER.maxCows} Cows`,
         `HRMS Limit: ${activeRatecard.plans.STARTER.maxStaff} Staff`,
         'Public Breed Listing',
         'Optional Price Hiding',
-      ],
+      ]),
     },
     {
       key: 'GROWTH',
       title: t.growthTier,
-      price: formatPlanPrice('GROWTH'),
+      price: getDynamicCardPrice('GROWTH'),
+      offerTag: dynamicPlans.GROWTH?.offerTag || '',
+      bonusOffer: dynamicPlans.GROWTH?.bonusOffer || '',
       popular: true,
-      features: [
+      features: buildTierFeatures('GROWTH', [
         `Up to ${activeRatecard.plans.GROWTH.maxCows} Cows`,
         'Unlimited HRMS Staff',
         'Dahi, Makhan & Ghee Log',
         '2FA Encrypted Balance Sheet',
-      ],
+      ]),
     },
     {
       key: 'ENTERPRISE',
       title: t.enterpriseTier,
-      price: formatPlanPrice('ENTERPRISE'),
-      features: [
+      price: getDynamicCardPrice('ENTERPRISE'),
+      offerTag: dynamicPlans.ENTERPRISE?.offerTag || '',
+      bonusOffer: dynamicPlans.ENTERPRISE?.bonusOffer || '',
+      features: buildTierFeatures('ENTERPRISE', [
         'Unlimited Cows & Farms',
         'Unlimited Staff & Fleet',
         'Top Marketplace Priority',
         'Dedicated Razorpay Payouts',
-      ],
+      ]),
     },
-  ];
-
+  ];  
   return (
-    <div className={`min-h-screen transition-colors duration-200 font-sans ${pageBg}`}>
+    <>
+      <div className={`min-h-screen transition-colors duration-200 font-sans ${pageBg}`}>
       {toast && (
         <div className="fixed bottom-6 right-6 bg-emerald-600 text-white px-6 py-3 rounded-2xl shadow-2xl font-bold text-xs z-50">
           {toast}
@@ -275,17 +510,39 @@ export default function App() {
               <h2 className="text-3xl font-black text-center sm:text-left">
                 {t.pricingTitle}
               </h2>
-              <button
-                type="button"
-                onClick={() =>
-                  setRegion((prev) => (prev === 'IN' ? 'CROSS_BORDER' : 'IN'))
-                }
-                className={`px-4 py-2 rounded-xl border text-xs font-bold transition ${cardClass}`}
-              >
-                {isInternational
-                  ? `🌍 Cross-Border (${activeRatecard.code}) — Switch to India (INR)`
-                  : '🇮🇳 India (INR) — Switch to Cross-Border'}
-              </button>
+              <div className="flex flex-wrap items-center gap-2">
+            {true && (
+              <div className={`inline-flex rounded-xl border p-1 text-xs font-bold ${cardClass}`}>
+                {[
+                  { id: 'MONTHLY', label: 'Monthly' },
+                  { id: 'HALF_YEARLY', label: 'Half-Yearly (6M)' },
+                  { id: 'ANNUAL', label: 'Annual (12M)' },
+                ].map((c) => (
+                  <button
+                    key={c.id}
+                    type="button"
+                    onClick={() => setBillingCycle(c.id)}
+                    className={`px-3 py-1.5 rounded-lg transition ${
+                      billingCycle === c.id
+                        ? 'bg-emerald-600 text-white'
+                        : 'opacity-75 hover:opacity-100'
+                    }`}
+                  >
+                    {c.label}
+                  </button>
+                ))}
+              </div>
+            )}
+            <button
+              type="button"
+              onClick={() => setRegion((prev) => (prev === 'IN' ? 'CROSS_BORDER' : 'IN'))}
+              className={`px-4 py-2 rounded-xl border text-xs font-bold transition ${cardClass}`}
+            >
+              {isInternational
+                ? `Cross-Border (${activeRatecard.code}) - Switch to India (INR)`
+                : 'India (INR) - Switch to Cross-Border'}
+            </button>
+          </div>
             </div>
             <div className="grid grid-cols-1 md:grid-cols-4 gap-6">
               {pricingCards.map((plan) => (
@@ -300,7 +557,21 @@ export default function App() {
                       <span className="bg-emerald-600 text-white text-[10px] font-black px-3 py-1 rounded-full">
                         MOST POPULAR
                       </span>
+
                     )}
+                  <>
+                    {plan.offerTag && (
+                    <span className="ml-1.5 bg-amber-500/20 text-amber-300 border border-amber-500/40 text-[10px] font-black px-2.5 py-1 rounded-full">
+                      {plan.offerTag}
+                    </span>
+
+                  )}
+                    {plan.bonusOffer && (
+                      <span className="ml-1.5 bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 text-[10px] font-black px-2.5 py-1 rounded-full">
+                        +{plan.bonusOffer}
+                      </span>
+                    )}
+                  </>
                     <h3 className="text-lg font-black mt-3">{plan.title}</h3>
                     <p className="text-3xl font-black text-emerald-500 mt-2">
                       {plan.price}
@@ -440,6 +711,7 @@ export default function App() {
             onAddCattleCycle={handleAddCattleCycle}
             ratecard={activeRatecard}
             t={t}
+            onFarmSynced={handleFarmSynced}
             initialRole={loginRole}
           onRoleChange={(nextRole) => setLoginRole(nextRole)}
             cardClass={cardClass}
@@ -453,5 +725,45 @@ export default function App() {
         </div>
       )}
     </div>
-  );
+      {deviceLimitPrompt && (
+        <div className="fixed inset-0 z-[999] bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="max-w-md w-full rounded-2xl bg-slate-900 text-white border border-amber-400/40 p-5 space-y-4 shadow-2xl">
+            <div className="space-y-1">
+              <p className="text-xs font-bold uppercase tracking-wider text-amber-300">OTT Device Limit Reached</p>
+              <h3 className="text-lg font-black">Max {deviceLimitPrompt.maxDev} Active {deviceLimitPrompt.maxDev === 1 ? 'Device' : 'Devices'} Allowed</h3>
+              <p className="text-xs opacity-80">
+                Sign out of an active device to continue on <strong>{deviceLimitPrompt.incomingDevice?.label}</strong>, or upgrade your plan.
+              </p>
+            </div>
+            <div className="space-y-2 max-h-48 overflow-y-auto">
+              {deviceLimitPrompt.currentDevices.map((dev) => (
+                <div key={dev.id} className="flex items-center justify-between px-3 py-2 rounded-xl bg-white/5 border border-white/10 text-xs">
+                  <div>
+                    <p className="font-bold">{dev.label}</p>
+                    <p className="text-[10px] opacity-60">ID: {dev.id}</p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => removeDeviceAndEnter(deviceLimitPrompt.farm.id, dev.id)}
+                    className="px-2.5 py-1 rounded-lg bg-rose-500/20 hover:bg-rose-500/30 border border-rose-400/40 text-rose-200 font-bold"
+                  >
+                    Sign Out
+                  </button>
+                </div>
+              ))}
+            </div>
+            <div className="flex justify-end gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => setDeviceLimitPrompt(null)}
+                className="px-3.5 py-2 rounded-xl bg-white/10 hover:bg-white/15 text-xs font-bold"
+              >
+                Cancel
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </>
+  );;
 }

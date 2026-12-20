@@ -12,7 +12,25 @@ export default function LoginModal({
   showToast,
 }) {
   const [phoneInput, setPhoneInput] = useState('');
-  const [roleType, setRoleType] = useState('ADMIN'); // 'ADMIN' or 'WORKER'
+  const verifyEmployeeLogin = (farm, phoneInput, pinInput) => {
+  const cleanPin = String(pinInput || '').trim();
+  const cleanPhone = String(phoneInput || '').replace(/\D/g, '').slice(-10);
+  const employees = Array.isArray(farm?.payload?.employees)
+    ? farm.payload.employees
+    : Array.isArray(farm?.employees)
+      ? farm.employees
+      : [];
+  return employees.find((emp) => {
+    if (!emp || emp.active === false) return false;
+    const empPin = String(emp.pin || '').trim();
+    const empPhone = String(emp.phone || '').replace(/\D/g, '').slice(-10);
+    if (!empPin || empPin !== cleanPin) return false;
+    if (cleanPhone && empPhone) return empPhone === cleanPhone;
+    return true;
+  }) || null;
+};
+
+const [roleType, setRoleType] = useState('ADMIN'); // 'ADMIN' or 'WORKER'
   const [pinInput, setPinInput] = useState('');
 
   // Forgot PIN via Email OTP states
@@ -58,14 +76,19 @@ export default function LoginModal({
       return;
     }
 
-    const expectedPin =
-      roleType === 'ADMIN'
-        ? matchedFarm.pin || '1234'
-        : matchedFarm.worker_pin || matchedFarm.workerPin || matchedFarm.pin || '0000';
-
-    if (pinInput !== expectedPin) {
-      showToast?.(`❌ Incorrect ${roleType === 'ADMIN' ? 'Owner' : 'Worker'} PIN!`);
-      return;
+    if (roleType === 'ADMIN') {
+      const expectedOwnerPin = String(matchedFarm.pin || '').trim();
+      if (!expectedOwnerPin || pinInput !== expectedOwnerPin) {
+        showToast?.('❌ Incorrect Owner PIN!');
+        return;
+      }
+    } else {
+      const matchedEmp = verifyEmployeeLogin(matchedFarm, phoneInput, pinInput);
+      const legacyPin = String(matchedFarm.worker_pin || matchedFarm.workerPin || '').trim();
+      if (!matchedEmp && (!legacyPin || pinInput !== legacyPin)) {
+        showToast?.('❌ Invalid Worker phone/PIN or inactive account!');
+        return;
+      }
     }
 
     onLoginSuccess(matchedFarm, roleType);
@@ -288,7 +311,7 @@ export default function LoginModal({
                 </label>
                 <input
                   required
-                  type="password"
+                     type="password"
                   maxLength={4}
                   placeholder="••••"
                   value={pinInput}

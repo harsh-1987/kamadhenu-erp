@@ -10,7 +10,7 @@ export default function BreedMarketplace({ farms, t, cardClass, inputClass, onBa
   const locations = ['ALL', ...new Set(farms.map(f => f.location))];
   const allCows = farms.flatMap(farm =>
     (farm.cows || [])
-      .filter(cow => cow.inMarketplace)
+      .filter(cow => cow.inMarketplace== true)
       .map(cow => ({
         ...cow,
         farmName: farm.name,

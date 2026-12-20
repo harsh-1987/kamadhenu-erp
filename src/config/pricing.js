@@ -67,7 +67,7 @@ export const RATECARD = {
       STARTER: {
         id: 'STARTER',
         name: 'STARTER',
-        price: Number(import.meta.env.VITE_XB_PRICE_STARTER ?? 5),
+        price: Number(import.meta.env.VITE_XB_PRICE_STARTER ?? 15),
         maxCows: Number(import.meta.env.VITE_XB_MAX_COWS_STARTER ?? 7),
         maxStaff: Number(import.meta.env.VITE_XB_MAX_STAFF_STARTER ?? 2),
         marketplace: true,
@@ -77,7 +77,7 @@ export const RATECARD = {
       GROWTH: {
         id: 'GROWTH',
         name: 'GROWTH',
-        price: Number(import.meta.env.VITE_XB_PRICE_GROWTH ?? 10),
+        price: Number(import.meta.env.VITE_XB_PRICE_GROWTH ?? 29),
         maxCows: Number(import.meta.env.VITE_XB_MAX_COWS_GROWTH ?? 20),
         maxStaff: Number(import.meta.env.VITE_XB_MAX_STAFF_GROWTH ?? 999),
         marketplace: true,
@@ -87,7 +87,7 @@ export const RATECARD = {
       ENTERPRISE: {
         id: 'ENTERPRISE',
         name: 'ENTERPRISE',
-        price: Number(import.meta.env.VITE_XB_PRICE_ENTERPRISE ?? 20),
+        price: Number(import.meta.env.VITE_XB_PRICE_ENTERPRISE ?? 59),
         maxCows: Number(import.meta.env.VITE_XB_MAX_COWS_ENTERPRISE ?? 9999),
         maxStaff: Number(import.meta.env.VITE_XB_MAX_STAFF_ENTERPRISE ?? 9999),
         marketplace: true,
@@ -116,8 +116,28 @@ export function getRatecard(region = 'IN') {
   return RATECARD[region] || RATECARD.IN;
 }
 
-export function formatPriceByRegion(planKey, region = 'IN') {
+export function formatPriceByRegion(planKey, region = 'IN', dynamicPlans = null, billingCycle = 'MONTHLY') {
   const card = getRatecard(region);
-  const plan = card.plans[planKey] || card.plans.FREE;
-  return `${card.currency}${plan.price}/mo`;
+  const fallbackPlan = card.plans[planKey] || card.plans.FREE;
+  const dyn = dynamicPlans && dynamicPlans[planKey];
+  const isIntl = region === 'CROSS_BORDER' || (region && region !== 'IN');
+
+  if (dyn) {
+    if (isIntl) {
+      const intlVal = dyn.intlPrice ?? dyn.crossBorderPrice ?? dyn.usdPrice ?? fallbackPlan.price;
+      const suffix = billingCycle === 'ANNUAL' ? '/yr' : billingCycle === 'HALF_YEARLY' ? '/6m' : '/mo';
+      return `$${Number(intlVal) || 0}${suffix}`;
+    }
+    const baseMonthly = dyn.price ?? fallbackPlan.price;
+    const price =
+      billingCycle === 'ANNUAL'
+        ? (dyn.annualPrice ?? Math.round(baseMonthly * 12 * (1 - (dyn.annualDiscountPct || 0) / 100)))
+        : billingCycle === 'HALF_YEARLY'
+          ? (dyn.halfYearlyPrice ?? Math.round(baseMonthly * 6 * (1 - (dyn.halfYearlyDiscountPct || 0) / 100)))
+          : baseMonthly;
+    const suffix = billingCycle === 'ANNUAL' ? '/yr' : billingCycle === 'HALF_YEARLY' ? '/6m' : '/mo';
+    return `₹${Number(price) || 0}${suffix}`;
+  }
+
+  return `${card.currency}${fallbackPlan.price}/mo`;
 }

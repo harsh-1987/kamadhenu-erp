@@ -6,6 +6,7 @@ import { AWS_APP_CONFIG } from '../../config/awsConfig';
 
 export default function RegistrationModal({ selectedPlan, onSuccess, onCancel, cardClass, inputClass }) {
   const [step, setStep] = useState(1); // 1: Details, 2: OTP Verify, 3: Razorpay Checkout
+  const [otpFallbackAllowed, setOtpFallbackAllowed] = useState(false);
   const [formData, setFormData] = useState({
     name: '',
     owner: '',
@@ -33,6 +34,7 @@ export default function RegistrationModal({ selectedPlan, onSuccess, onCancel, c
   useEffect(() => {
     if (step !== 2 || timeLeft <= 0) return;
     const timer = setInterval(() => setTimeLeft(prev => prev - 1), 1000);
+
     return () => clearInterval(timer);
   }, [step, timeLeft]);
 
@@ -133,9 +135,9 @@ export default function RegistrationModal({ selectedPlan, onSuccess, onCancel, c
       console.log("[OTP] send-otp response:", res.status, data);
 
       if (!res.ok || !data.ok) {
-        const msg = data.error || "Failed to send OTP. Please try again.";
+        const msg = data.error || "OTP delivery unavailable right now. You can continue without OTP.";
         setOtpError(msg);
-        alert(msg);
+        setOtpFallbackAllowed(true);
         return;
       }
 
@@ -144,8 +146,8 @@ export default function RegistrationModal({ selectedPlan, onSuccess, onCancel, c
       setStep(2);
     } catch (err) {
       console.error("[OTP] Network error:", err);
-      setOtpError("Network error while sending OTP.");
-      alert("Network error while sending OTP.");
+      setOtpError("OTP service unreachable right now. You can continue without OTP.");
+      setOtpFallbackAllowed(true);
     } finally {
       setSendingOtp(false);
     }
@@ -177,19 +179,114 @@ export default function RegistrationModal({ selectedPlan, onSuccess, onCancel, c
         setStep(3);
       }
     } catch (_) {
-      setOtpError('Network error while verifying OTP.');
+      setOtpError('OTP service unreachable right now. You can continue without OTP.');
+      setOtpFallbackAllowed(true);
     } finally {
       setVerifyingOtp(false);
     }
   };
 
-  const handleRazorpaySimulate = () => {
+  const loadRazorpayScript = () => new Promise((resolve) => {
+    if (window.Razorpay) return resolve(true);
+    const script = document.createElement("script");
+    script.src = "https://checkout.razorpay.com/v1/checkout.js";
+    script.onload = () => resolve(true);
+    script.onerror = () => resolve(false);
+    document.body.appendChild(script);
+  });
+
+  const handleRazorpaySimulate = async () => {
+    const amount = Number(planObj?.price || 0);
+    if (!amount || amount <= 0) {
+      completeRegistration("FREE_PLAN");
+      return;
+    }
+
     setIsPaying(true);
-    setTimeout(() => {
+    try {
+      const sdkOk = await loadRazorpayScript();
+      if (!sdkOk) {
+        alert("Razorpay checkout script load nahi ho paaya. Network check karo.");
+        setIsPaying(false);
+        return;
+      }
+
+      const orderRes = await fetch("/api/razorpay/order", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          amount,
+          currency: "INR",
+          receipt: "farm_" + Date.now(),
+          notes: {
+            plan: formData.plan,
+            farmName: formData.name,
+            phone: formData.phone
+          }
+        })
+      });
+
+      const orderData = await orderRes.json();
+      if (!orderRes.ok || !orderData?.order?.id || !orderData?.keyId) {
+        alert(orderData?.error || "Razorpay order create nahi ho paaya.");
+        setIsPaying(false);
+        return;
+      }
+
+      const options = {
+        key: orderData.keyId,
+        amount: orderData.order.amount,
+        currency: orderData.order.currency || "INR",
+        name: "KamadhenuERP",
+        description: (planObj?.name || formData.plan) + " Subscription",
+        order_id: orderData.order.id,
+        prefill: {
+          name: formData.owner || "",
+          email: formData.email || "",
+          contact: formData.phone || ""
+        },
+        handler: async function (response) {
+          try {
+            const verifyRes = await fetch("/api/razorpay/verify", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                razorpay_order_id: response.razorpay_order_id,
+                razorpay_payment_id: response.razorpay_payment_id,
+                razorpay_signature: response.razorpay_signature,
+                plan: formData.plan,
+                farmName: formData.name
+              })
+            });
+            const verifyData = await verifyRes.json().catch(() => ({}));
+            setIsPaying(false);
+            if (!verifyRes.ok || !verifyData?.verified) {
+              alert(verifyData?.error || "Payment verification failed on server.");
+              return;
+            }
+            completeRegistration(response.razorpay_payment_id);
+          } catch (err) {
+            setIsPaying(false);
+            alert("Payment verification error: " + (err?.message || err));
+          }
+        },
+        modal: {
+          ondismiss: function () {
+            setIsPaying(false);
+          }
+        }
+      };
+
+      const rzp = new window.Razorpay(options);
+      rzp.on("payment.failed", function (resp) {
+        setIsPaying(false);
+        alert(resp?.error?.description || "Payment failed.");
+      });
+      rzp.open();
+    } catch (err) {
       setIsPaying(false);
-      const txnId = 'pay_' + Math.random().toString(36).substring(2, 12).toUpperCase();
-      completeRegistration(txnId);
-    }, 1500);
+      alert("Payment initiate karte waqt error aaya: " + (err?.message || err));
+    }
   };
 
   const completeRegistration = (paymentId) => {
@@ -215,14 +312,41 @@ export default function RegistrationModal({ selectedPlan, onSuccess, onCancel, c
 
   const planObj = PLAN_LIMITS[formData.plan];
 
+
+const handleUseLiveLocation = () => {
+    if (typeof navigator !== 'undefined' && navigator.geolocation) {
+      navigator.geolocation.getCurrentPosition(
+        async (pos) => {
+          const { latitude, longitude } = pos.coords;
+          try {
+            const res = await fetch(`https://nominatim.openstreetmap.org/reverse?format=json&lat=${latitude}&lon=${longitude}`);
+            const data = await res.json();
+            const addr = data?.display_name || `${latitude.toFixed(5)}, ${longitude.toFixed(5)}`;
+            if (typeof setFarmAddress === 'function') setFarmAddress(addr);
+            if (typeof setLocation === 'function') setLocation(addr);
+          } catch {
+            const coordsStr = `${latitude.toFixed(5)}, ${longitude.toFixed(5)}`;
+            if (typeof setFarmAddress === 'function') setFarmAddress(coordsStr);
+            if (typeof setLocation === 'function') setLocation(coordsStr);
+          }
+        },
+        () => {
+          alert('Location permission allow karein ya address manually enter karein.');
+        }
+      );
+    } else {
+      alert('Is browser me live location supported nahi hai.');
+    }
+  };
+
   return (
     <div className="w-full max-w-xl mx-auto my-10 px-4">
       <div className={`p-8 rounded-3xl border shadow-2xl ${cardClass}`}>
         <button onClick={onCancel} className="text-xs opacity-70 hover:opacity-100 flex items-center space-x-1 mb-4">
-          <ArrowLeft size={14} /><span>Back to Home</span>
+          <ArrowLeft size={14} />
+              <span>Back to Home</span>
         </button>
-
-        {/* Step Indicator */}
+              {/* Step Indicator */}
         <div className="flex items-center justify-between mb-6 text-xs font-bold">
           <span className={step >= 1 ? 'text-emerald-500' : 'opacity-40'}>1. Farm Details</span>
           <span>→</span>
@@ -293,7 +417,7 @@ export default function RegistrationModal({ selectedPlan, onSuccess, onCancel, c
                 {phoneError && <p className="text-[10px] text-rose-400 font-bold mt-1">{phoneError}</p>}
               </div>
               <div>
-                <label className="block text-xs font-bold mb-1">Email ID (Optional - for OTP)</label>
+                <label className="block text-xs font-bold mb-1">Email ID (Optional — Not required to enroll)</label>
                 <input
                   type="email"
                   placeholder="owner@dairyfarm.in"
@@ -332,23 +456,7 @@ export default function RegistrationModal({ selectedPlan, onSuccess, onCancel, c
               </div>
             </div>
 
-            {formData.plan !== 'FREE' && (
-              <div className="p-4 rounded-2xl bg-amber-500/10 border border-amber-500/30 space-y-2">
-                <label className="block text-xs font-bold text-amber-400 flex items-center gap-1">
-                  <Users size={14} /> Set Staff / Worker Login PIN (Data Entry Only) *
-                </label>
-                <p className="text-[11px] opacity-75">Workers can use this PIN to log in and update feed/milk without seeing financial profit/balance sheet.</p>
-                <input
-                  required
-                  maxLength={4}
-                  type="text"
-                  placeholder="e.g. 1122"
-                  value={formData.workerPin}
-                  onChange={e => setFormData(prev => ({ ...prev, workerPin: e.target.value.replace(/\D/g, '').slice(0, 4) }))}
-                  className={`w-full rounded-xl px-4 py-2.5 border font-mono text-center tracking-widest ${inputClass}`}
-                />
-              </div>
-            )}
+            
 
             <button
               type="submit"
@@ -403,6 +511,20 @@ export default function RegistrationModal({ selectedPlan, onSuccess, onCancel, c
                 className="flex-1 bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white font-black py-3 rounded-xl text-xs shadow-lg"
               >
                 {verifyingOtp ? 'Verifying...' : 'Verify & Proceed'}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setOtpError('');
+                  if (PLAN_LIMITS[formData.plan]?.price === 0) {
+                    completeRegistration('FREE-TRIAL-NO-OTP');
+                  } else {
+                    setStep(3);
+                  }
+                }}
+                className="w-full mt-2.5 py-2.5 px-4 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400/50 text-amber-200 font-bold text-xs transition"
+              >
+                Continue Without Email / OTP →
               </button>
             </div>
           </form>
