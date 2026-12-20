@@ -410,7 +410,7 @@ const [employees, setEmployees] = useState([]);
   useEffect(() => {
     const remoteMilk = activeFarm?.payload?.milkLogs;
     if (Array.isArray(remoteMilk)) setMilkLogs(remoteMilk);
-  }, [activeFarm?.id]);
+  }, [activeFarm?.id, activeFarm?.updatedAt, JSON.stringify(activeFarm?.payload?.milkLogs || [])]);
 
   const [newLogEntry, setNewLogEntry] = useState({
     date: todayStr,
