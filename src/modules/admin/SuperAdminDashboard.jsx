@@ -58,7 +58,7 @@ export default function SuperAdminDashboard({ farms = [], setFarms, cardClass, i
   const [selectedIntlRegion, setSelectedIntlRegion] = useState('CROSS_BORDER');
   const [intlCountryConfigs, setIntlCountryConfigs] = useState(() => {
     try {
-      return JSON.parse(localStorage.getItem('kamadhenu_intl_country_configs_v1') || '{}');
+      return JSON.parse(null || '{}');
     } catch (_) {
       return {};
     }
@@ -77,7 +77,7 @@ export default function SuperAdminDashboard({ farms = [], setFarms, cardClass, i
         },
       };
       try {
-        localStorage.setItem('kamadhenu_intl_country_configs_v1', JSON.stringify(next));
+
       } catch (_) {}
       return next;
     });
@@ -133,10 +133,7 @@ const activeOffersList = useMemo(() => {
    })
      .then(r => r.ok ? r.json() : Promise.reject(new Error("Invalid Master Password")))
      .then(data => {
-       if (data?.token) {
-         try { sessionStorage.setItem("kamadhenu_sa_token", data.token); } catch {}
-       }
-       setIsAdminAuth(true);
+          setIsAdminAuth(true);
      })
      .catch(() => alert("Invalid Master Password"));
               }}
@@ -152,7 +149,7 @@ const activeOffersList = useMemo(() => {
 
   const syncFarmsStorage = (nextList) => {
     try {
-      localStorage.setItem('kamadhenu_multi_farms_v2', JSON.stringify(nextList));
+
     } catch {}
   };
 
@@ -206,7 +203,7 @@ const activeOffersList = useMemo(() => {
 
     if (apiBase) {
       try {
-        const res = await fetch(`${apiBase}/api/farms/reset-pin`, {
+        const res = await fetch(`apiBase/api/farms/reset-pin`, { credentials: 'include',
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
@@ -235,7 +232,7 @@ const activeOffersList = useMemo(() => {
   const handleDeleteFarm = async (farmId) => {
     const apiBase = AWS_APP_CONFIG.apiBaseUrl;
     try {
-      const res = await fetch(`${apiBase}/api/farms/${encodeURIComponent(farmId)}`, {
+      const res = await fetch(`apiBase/api/farms/${encodeURIComponent(farmId)}`, { credentials: 'include',
         method: 'DELETE',
       });
       if (!res.ok && res.status !== 404) {
@@ -266,11 +263,36 @@ const activeOffersList = useMemo(() => {
     }));
   };
 
-  const handleSavePlanConfigs = () => {
-    saveDynamicPlans(planConfigs); try { window.dispatchEvent(new Event('kamadhenu-plans-updated')); } catch (_) {}
-    setPlanConfigs(loadDynamicPlans());
-    setPlanNotice('Saved! Pricing, offers & feature rules updated across app.');
-    setTimeout(() => setPlanNotice(''), 3500);
+  const handleSavePlanConfigs = async () => {
+    const apiRoot =
+      typeof window !== 'undefined' && window.location.hostname === 'localhost'
+        ? 'http://localhost:4000'
+        : 'https://kamadhenuerp.com';
+
+    try {
+      const res = await fetch(`${apiRoot}/api/superadmin/plans`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({ plans: planConfigs }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok || !json?.ok) {
+        setPlanNotice(json?.error || `Save failed (${res.status}). Check Super Admin login.`);
+        setTimeout(() => setPlanNotice(''), 4500);
+        return;
+      }
+
+      const rawSaved = json.data?.data && typeof json.data.data === 'object' ? json.data.data : json.data;
+      const savedPayload = rawSaved && rawSaved.FREE ? rawSaved : planConfigs;
+      saveDynamicPlans(savedPayload);
+      setPlanConfigs(loadDynamicPlans());
+      setPlanNotice('Saved to DB! Pricing, offers & feature rules updated across app.');
+      setTimeout(() => setPlanNotice(''), 3500);
+    } catch (err) {
+      setPlanNotice('Network error while saving plan config.');
+      setTimeout(() => setPlanNotice(''), 4500);
+    }
   };
 
 
@@ -690,7 +712,7 @@ const activeOffersList = useMemo(() => {
                 <input
                   type="number"
                   min="1"
-                  value={cfg.maxDevices ?? (tierKey === 'FREE' ? 1 : tierKey === 'STARTER' ? 2 : tierKey === 'GROWTH' ? 4 : 10)}
+                  value={cfg.maxDevices ?? ''}
                   onChange={(e) => updateTierField(tierKey, 'maxDevices', Math.max(1, Number(e.target.value) || 1))}
                   className="w-full px-2.5 py-1.5 rounded-lg border bg-black/20 font-semibold"
                 />

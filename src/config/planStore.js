@@ -1,3 +1,5 @@
+let _memoryRegion = null;
+let _memoryPlans = null;
 import { RATECARD } from './pricing';
 
 const STORAGE_KEY = 'kamadhenu_dynamic_plans_v1';
@@ -58,54 +60,28 @@ export function getDefaultDynamicPlans() {
 
 export function loadDynamicPlans() {
   const defaults = getDefaultDynamicPlans();
-  try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) return defaults;
-    const parsed = JSON.parse(raw);
-    if (!parsed || typeof parsed !== 'object') return defaults;
-
+  if (_memoryPlans && typeof _memoryPlans === 'object') {
     const merged = {};
-    PLAN_ORDER.forEach((key) => {
-      const def = defaults[key];
-      const saved = parsed[key] || {};
-      const nextPlan = {
-        ...def,
-        ...saved,
-        price: Number(saved.price ?? def.price),
-        maxCows: Number(saved.maxCows ?? def.maxCows),
-        maxStaff: Number(saved.maxStaff ?? def.maxStaff),
-        halfYearlyDiscountPct: Number(
-          saved.halfYearlyDiscountPct ?? def.halfYearlyDiscountPct
-        ),
-        annualDiscountPct: Number(
-          saved.annualDiscountPct ?? def.annualDiscountPct
-        ),
-        offerTag: typeof saved.offerTag === 'string' ? saved.offerTag : def.offerTag,
-        bonusOffer6M: typeof saved.bonusOffer6M === 'string' ? saved.bonusOffer6M : (def.bonusOffer6M || ''),
-        bonusOffer12M: typeof saved.bonusOffer12M === 'string' ? saved.bonusOffer12M : (def.bonusOffer12M || ''),
-        halfYearlyPrice: saved.halfYearlyPrice === '' || saved.halfYearlyPrice == null ? '' : Number(saved.halfYearlyPrice),
-        annualPrice: saved.annualPrice === '' || saved.annualPrice == null ? '' : Number(saved.annualPrice),
-      };
-
-      FEATURE_DEFINITIONS.forEach(({ key: featKey }) => {
-        nextPlan[featKey] =
-          typeof saved[featKey] === 'boolean' ? saved[featKey] : def[featKey];
-      });
-
-      merged[key] = nextPlan;
-    });
-
+    for (const key of Object.keys(defaults)) {
+      merged[key] = { ...defaults[key], ...(_memoryPlans[key] || {}) };
+    }
     return merged;
-  } catch {
-    return defaults;
   }
+  return defaults;
 }
 
 export function saveDynamicPlans(plansObj) {
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(plansObj));
+    const defaults = getDefaultDynamicPlans();
+    if (plansObj && typeof plansObj === 'object') {
+      const merged = {};
+      for (const key of Object.keys(defaults)) {
+        merged[key] = { ...defaults[key], ...(plansObj[key] || {}) };
+      }
+      _memoryPlans = merged;
+    }
     if (typeof window !== 'undefined') {
-      window.dispatchEvent(new Event('kamadhenu-plans-updated'));
+      window.dispatchEvent(new CustomEvent('kamadhenu-plans-updated', { detail: _memoryPlans }));
     }
   } catch {}
 }
@@ -148,3 +124,32 @@ export function computeCyclePrice(monthlyPrice, cycle, planConfig) {
 }
 
 export { PLAN_ORDER };
+
+export async function fetchDynamicPlans() {
+  const apiRoot =
+    typeof window !== 'undefined' && window.location.hostname === 'localhost'
+      ? 'http://localhost:4000'
+      : 'https://kamadhenuerp.com';
+
+  try {
+    const res = await fetch(`${apiRoot}/api/plans`, {
+      credentials: 'include',
+      cache: 'no-store',
+    });
+    if (!res.ok) return loadDynamicPlans();
+    const json = await res.json();
+    const rawCfg = json?.data?.data && typeof json.data.data === 'object' ? json.data.data : json?.data;
+    if (json?.ok && rawCfg && typeof rawCfg === 'object' && (rawCfg.FREE || rawCfg.STARTER || rawCfg.GROWTH)) {
+      if (json?.region === 'IN' || json?.region === 'CROSS_BORDER') _memoryRegion = json.region;
+      saveDynamicPlans(rawCfg);
+      return loadDynamicPlans();
+    }
+    return loadDynamicPlans();
+  } catch {
+    return loadDynamicPlans();
+  }
+}
+
+export function getDetectedRegion() {
+  return _memoryRegion;
+}

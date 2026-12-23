@@ -13,7 +13,7 @@ export default function FeedAdvisor({ cardClass, inputClass }) {
 
   const [partnerFeeds, setPartnerFeeds] = useState(() => {
     try {
-      const saved = JSON.parse(localStorage.getItem("kamadhenu_partner_feeds_v1") || "null");
+      const saved = JSON.parse(null || "null");
       return Array.isArray(saved) && saved.length ? saved : DEFAULT_PARTNER_BRANDS;
     } catch {
       return DEFAULT_PARTNER_BRANDS;
@@ -26,7 +26,7 @@ export default function FeedAdvisor({ cardClass, inputClass }) {
 
   useEffect(() => {
     try {
-      localStorage.setItem("kamadhenu_partner_feeds_v1", JSON.stringify(partnerFeeds));
+
     } catch {}
   }, [partnerFeeds]);
 

@@ -8,7 +8,7 @@ import {
   formatPriceByRegion,
 } from './config/pricing';
 import { addLactationCycleToCow } from './utils/cattleHistory';
-import { loadDynamicPlans, computeCyclePrice } from './config/planStore';
+import { loadDynamicPlans, computeCyclePrice, fetchDynamicPlans } from './config/planStore';
 import Navbar from './components/Navbar';
 import RegistrationModal from './modules/auth/RegistrationModal';
 import BreedMarketplace from './modules/marketplace/BreedMarketplace';
@@ -19,7 +19,7 @@ import LoginModal from './components/LoginModal';
 export default function App() {
   const [lang, setLang] = useState('en');
   const [theme, setTheme] = useState('dark');
-  const [currentView, setCurrentView] = useState(() => localStorage.getItem('kamadhenu_current_view') || 'landing');
+  const [currentView, setCurrentView] = useState(() => null || 'landing');
   const [selectedPlanForReg, setSelectedPlanForReg] = useState('GROWTH');
   const [toast, setToast] = useState('');
 
@@ -30,7 +30,14 @@ export default function App() {
 
   useEffect(() => {
     const syncPlans = () => setDynamicPlans(loadDynamicPlans());
+      try { const { getDetectedRegion } = require('./config/planStore'); } catch (_){}
     window.addEventListener('kamadhenu-plans-updated', syncPlans);
+    let cancelled = false;
+    fetchDynamicPlans().then((latest) => {
+      if (!cancelled && latest && typeof latest === 'object') {
+        setDynamicPlans(loadDynamicPlans());
+      }
+    });
     window.addEventListener('storage', syncPlans);
     return () => {
       window.removeEventListener('kamadhenu-plans-updated', syncPlans);
@@ -44,7 +51,7 @@ export default function App() {
 
   const [deviceSessions, setDeviceSessions] = useState(() => {
     try {
-      return JSON.parse(localStorage.getItem(DEVICE_SESSION_KEY) || '{}');
+      return JSON.parse(null || '{}');
     } catch (_) {
       return {};
     }
@@ -63,7 +70,7 @@ export default function App() {
       updated[existingIdx] = { ...updated[existingIdx], lastSeen: now, label: me.label };
       const nextMap = { ...deviceSessions, [farmObj.id]: updated };
       setDeviceSessions(nextMap);
-      try { localStorage.setItem(DEVICE_SESSION_KEY, JSON.stringify(nextMap)); } catch (_) {}
+      
       return true;
     }
     if (list.length >= maxDev) {
@@ -73,7 +80,7 @@ export default function App() {
     const nextList = [...list, { ...me, lastSeen: now }];
     const nextMap = { ...deviceSessions, [farmObj.id]: nextList };
     setDeviceSessions(nextMap);
-    try { localStorage.setItem(DEVICE_SESSION_KEY, JSON.stringify(nextMap)); } catch (_) {}
+    
     return true;
   };
 
@@ -84,7 +91,7 @@ export default function App() {
     const nextList = [...filtered, { ...me, lastSeen: Date.now() }];
     const nextMap = { ...deviceSessions, [farmId]: nextList };
     setDeviceSessions(nextMap);
-    try { localStorage.setItem(DEVICE_SESSION_KEY, JSON.stringify(nextMap)); } catch (_) {}
+    
     const targetFarm = farms.find(f => f.id === farmId) || deviceLimitPrompt?.farm;
     setDeviceLimitPrompt(null);
     if (targetFarm) {
@@ -96,41 +103,53 @@ export default function App() {
   const [farms, setFarms] = useState([]);
 
   const [activeFarmId, setActiveFarmId] = useState(() => {
-    return localStorage.getItem('kamadhenu_active_farm_id') || INITIAL_FARMS[0].id;
+    return null;
   });
-  const [loginRole, setLoginRole] = useState(() => localStorage.getItem('kamadhenu_login_role') || null);
+  const [loginRole, setLoginRole] = useState(() => null || null);
 
   
 
   useEffect(() => {
     if (activeFarmId) {
-      localStorage.setItem('kamadhenu_active_farm_id', activeFarmId);
+
     } else {
-      localStorage.removeItem('kamadhenu_active_farm_id');
+
     }
   }, [activeFarmId]);
 
 
   useEffect(() => {
     if (currentView) {
-      localStorage.setItem('kamadhenu_current_view', currentView);
+
     }
   }, [currentView]);
 
   useEffect(() => {
     if (loginRole) {
-      localStorage.setItem('kamadhenu_login_role', loginRole);
+
     } else {
-      localStorage.removeItem('kamadhenu_login_role');
+
     }
   }, [loginRole]);
 
-  // Connecting to distributed network DB forms
+  // Connecting to distributed network DB forms (only after active session)
   useEffect(() => {
     let active = true;
-    fetchFarmsFromDb()
-      .then((dbFarms) => {
-        if (!active || !dbFarms.length) return;
+    const apiRoot =
+      window.location.hostname === 'localhost'
+        ? 'http://localhost:4000'
+        : 'https://kamadhenuerp.com';
+
+    (async () => {
+      try {
+        const sRes = await fetch(`${apiRoot}/api/auth/session`, {
+          credentials: 'include',
+          cache: 'no-store',
+        });
+        if (!sRes.ok) return;
+
+        const dbFarms = await fetchFarmsFromDb();
+        if (!active || !Array.isArray(dbFarms) || !dbFarms.length) return;
         setFarms((prev) => {
           const byId = new Map(dbFarms.map((f) => [String(f.id), f]));
           for (const localFarm of prev) {
@@ -140,10 +159,9 @@ export default function App() {
           }
           return Array.from(byId.values());
         });
-      })
-      .catch((err) => {
-        console.warn('Could not load farms from DB:', err.message);
-      });
+      } catch {}
+    })();
+
     return () => {
       active = false;
     };
@@ -216,13 +234,13 @@ export default function App() {
     (async () => {
       try {
         const hasSession = Boolean(
-          localStorage.getItem('kamadhenu_auth_token') ||
-          localStorage.getItem('kamadhenu_session') ||
-          localStorage.getItem('kamadhenu_active_farm_id') ||
+          null ||
+          null ||
+          null ||
           activeFarmId
         );
         if (!hasSession) return;
-        const res = await fetch(`${apiRoot}/api/farms`, { cache: 'no-store' });
+        const res = await fetch(`${apiRoot}/api/farms`, { credentials: 'include', cache: 'no-store' });
         if (!res.ok) return;
         const json = await res.json().catch(() => null);
         const rows = Array.isArray(json?.data) ? json.data : [];
@@ -251,7 +269,7 @@ export default function App() {
         });
 
         if (activeFarmId) {
-          const oneRes = await fetch(`${apiRoot}/api/farms/${encodeURIComponent(activeFarmId)}`, { cache: 'no-store' });
+          const oneRes = await fetch(`${apiRoot}/api/farms/${encodeURIComponent(activeFarmId)}`, { credentials: 'include', cache: 'no-store' });
           if (oneRes.ok) {
             const oneJson = await oneRes.json().catch(() => null);
             const oneRow = oneJson?.data;
@@ -272,9 +290,9 @@ export default function App() {
     setLoginRole(null);
     setActiveFarmId(null);
     setCurrentView('landing');
-    localStorage.removeItem('kamadhenu_login_role');
-    localStorage.removeItem('kamadhenu_active_farm_id');
-    localStorage.setItem('kamadhenu_current_view', 'landing');
+
+
+
     showToast('Logged out successfully.');
   };
 
@@ -321,10 +339,10 @@ const DEVICE_ID_KEY = 'kamadhenu_this_device_id_v1';
 
 const getCurrentDeviceInfo = () => {
   try {
-    let id = localStorage.getItem(DEVICE_ID_KEY);
+    let id = null;
     if (!id) {
       id = `dev_${Math.random().toString(36).slice(2, 10)}`;
-      localStorage.setItem(DEVICE_ID_KEY, id);
+
     }
     const ua = navigator.userAgent || '';
     const os = /Mac/i.test(ua) ? 'MacBook' : /iPhone|iPad/i.test(ua) ? 'iOS' : /Android/i.test(ua) ? 'Android' : /Windows/i.test(ua) ? 'Windows' : 'Browser';
@@ -390,7 +408,7 @@ const getDynamicCardPrice = (tierKey) => {
     const marketText = cfg.marketplace ? '✅ Public Marketplace Listing' : '❌ No Marketplace Listing';
     const dairyText = cfg.valueAdd ? '✅ Dahi, Makhan & Ghee Log' : 'Herd & Daily Ops Ledger';
     const pnlText = cfg.pAndL ? '✅ Full Economics & Net P&L' : 'Core Farm Tracking';
-    const devLimit = Number(cfg.maxDevices ?? (tierKey === 'FREE' ? 1 : tierKey === 'STARTER' ? 2 : tierKey === 'GROWTH' ? 4 : 10));
+    const devLimit = cfg?.maxDevices == null ? null : Number(cfg.maxDevices);
   const deviceText = devLimit >= 999 ? '📱 Unlimited Devices' : `📱 Up to ${devLimit} Active ${devLimit === 1 ? 'Device' : 'Devices'}`;
   return [cowText, staffText, deviceText, marketText, dairyText, pnlText];
   };
@@ -643,12 +661,12 @@ const getDynamicCardPrice = (tierKey) => {
         return exists ? list.map((item) => (String(item.id) === String(farm.id) ? { ...item, ...farm } : item)) : [farm, ...list];
       });
       setActiveFarmId(farm.id);
-      try { localStorage.setItem("kamadhenu_active_farm_id", String(farm.id)); } catch {}
+
     }
     setLoginRole(role);
-    try { if (role) localStorage.setItem("kamadhenu_login_role", String(role)); } catch {}
+
     setCurrentView("app");
-    try { localStorage.setItem("kamadhenu_current_view", "app"); } catch {}
+
     showToast?.(`Welcome back to ${farm?.name || "your farm"}!`);
   }}
           onGoToRegister={() => setCurrentView('register')}
@@ -670,12 +688,12 @@ const getDynamicCardPrice = (tierKey) => {
         return exists ? list.map((item) => (String(item.id) === String(farm.id) ? { ...item, ...farm } : item)) : [farm, ...list];
       });
       setActiveFarmId(farm.id);
-      try { localStorage.setItem("kamadhenu_active_farm_id", String(farm.id)); } catch {}
+
     }
     setLoginRole(role);
-    try { if (role) localStorage.setItem("kamadhenu_login_role", String(role)); } catch {}
+
     setCurrentView("app");
-    try { localStorage.setItem("kamadhenu_current_view", "app"); } catch {}
+
     showToast?.(`Welcome back to ${farm?.name || "your farm"}!`);
   }}
           onGoToRegister={() => setCurrentView('register')}

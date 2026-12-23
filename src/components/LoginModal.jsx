@@ -56,43 +56,48 @@ const [roleType, setRoleType] = useState('ADMIN'); // 'ADMIN' or 'WORKER'
     });
   };
 
-  const handleLoginSubmit = (e) => {
+  const handleLoginSubmit = async (e) => {
     e.preventDefault();
+    const cleanPhone = String(phoneInput || '').replace(/\D/g, '').slice(-10);
+    const cleanPin = String(pinInput || '').trim();
 
-    const forgotDigits = String(phoneInput || '').replace(/\D/g, '');
-    if (forgotDigits.length < 7 || forgotDigits.length > 15) {
-      showToast?.('⚠️ Please enter a valid 10-digit registered mobile number.');
+    if (cleanPhone.length !== 10 || !cleanPin) {
+      showToast?.('Please enter a valid 10-digit mobile number and PIN.');
       return;
     }
 
-    const matchedFarm = findFarmByPhone(phoneInput);
+    try {
+      const apiBase =
+        window.location.hostname === 'localhost'
+          ? 'http://localhost:4000'
+          : 'https://kamadhenuerp.com';
 
-    if (!matchedFarm) {
-      showToast?.('❌ No dairy farm found with this mobile number. Please enroll first.');
-      return;
-    }
+      const res = await fetch(`${apiBase}/api/farms/verify-pin`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({
+          phone: cleanPhone,
+          pin: cleanPin,
+          roleHint: roleType === 'ADMIN' ? 'OWNER' : 'STAFF',
+        }),
+      });
 
-    if (matchedFarm.status === 'Suspended') {
-      showToast?.('🚫 This farm is currently Suspended by Super Admin.');
-      return;
-    }
+      const json = await res.json().catch(() => ({}));
 
-    if (roleType === 'ADMIN') {
-      const expectedOwnerPin = String(matchedFarm.pin || '').trim();
-      if (!expectedOwnerPin || pinInput !== expectedOwnerPin) {
-        showToast?.('❌ Incorrect Owner PIN!');
+      if (res.status === 404) {
+        showToast?.('No dairy farm found with this mobile number. Please enroll first.');
         return;
       }
-    } else {
-      const matchedEmp = verifyEmployeeLogin(matchedFarm, phoneInput, pinInput);
-      const legacyPin = String(matchedFarm.worker_pin || matchedFarm.workerPin || '').trim();
-      if (!matchedEmp && (!legacyPin || pinInput !== legacyPin)) {
-        showToast?.('❌ Invalid Worker phone/PIN or inactive account!');
+      if (res.status === 401 || !res.ok || !json?.ok) {
+        showToast?.(json?.error || 'Invalid PIN!');
         return;
       }
-    }
 
-    onLoginSuccess(matchedFarm, roleType);
+      onLoginSuccess(json.data, roleType);
+    } catch (err) {
+      showToast?.('Unable to verify login right now. Please try again.');
+    }
   };
 
   const handleStartForgotPin = async () => {
@@ -179,7 +184,7 @@ const [roleType, setRoleType] = useState('ADMIN'); // 'ADMIN' or 'WORKER'
         return;
       }
 
-      const resetRes = await fetch(`${apiBase}/api/farms/reset-pin`, {
+      const resetRes = await fetch(`apiBase/api/farms/reset-pin`, { credentials: 'include',
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -201,7 +206,7 @@ const [roleType, setRoleType] = useState('ADMIN'); // 'ADMIN' or 'WORKER'
         resetFarm.worker_pin = newWorkerPin;
       }
       try {
-        const savedFarms = JSON.parse(localStorage.getItem('kamadhenu_multi_farms_v2') || '[]');
+        const savedFarms = JSON.parse(null || '[]');
         const updatedFarms = savedFarms.map((f) =>
           f.id === resetFarm.id
             ? {
@@ -212,7 +217,7 @@ const [roleType, setRoleType] = useState('ADMIN'); // 'ADMIN' or 'WORKER'
               }
             : f
         );
-        localStorage.setItem('kamadhenu_multi_farms_v2', JSON.stringify(updatedFarms));
+
       } catch {}
 
       setPinInput('');

@@ -150,7 +150,7 @@ export default function FarmDashboard({
   activeFarm, updateFarmCows, t, initialRole = null,
   onRoleChange = null,cardClass, inputClass, showToast, onUpgradePlan
 }) {
-  const planRules = getEffectivePlanRules(activeFarm.plan) || PLAN_LIMITS[activeFarm.plan] || PLAN_LIMITS.FREE;
+  const planRules = getEffectivePlanRules(activeFarm.plan) || {};
   const isPaidPlan = activeFarm.plan !== 'FREE';
   const cows = activeFarm.cows || [];
   const todayStr = new Date().toISOString().split('T')[0];
@@ -168,7 +168,7 @@ export default function FarmDashboard({
   const [failedAttempts, setFailedAttempts] = useState(0);
   const [careLogs, setCareLogs] = useState(() => {
     try {
-      const saved = JSON.parse(localStorage.getItem("kamadhenu_cattle_care_logs_v1") || "null");
+      const saved = JSON.parse(null || "null");
       return Array.isArray(saved) ? saved : [];
     } catch {
       return [];
@@ -201,7 +201,7 @@ export default function FarmDashboard({
   const [activeTab, setActiveTab] = useState('dashboard');
   const [vaccinations, setVaccinations] = useState(() => {
     try {
-      const saved = JSON.parse(localStorage.getItem("kamadhenu_vaccinations_v1") || "null");
+      const saved = JSON.parse(null || "null");
       return Array.isArray(saved) && saved.length ? saved : INITIAL_VACCINATIONS;
     } catch {
       return INITIAL_VACCINATIONS;
@@ -213,7 +213,7 @@ export default function FarmDashboard({
 
   useEffect(() => {
     try {
-      localStorage.setItem("kamadhenu_vaccinations_v1", JSON.stringify(vaccinations));
+
     } catch {}
   }, [vaccinations]);
  
@@ -258,7 +258,7 @@ export default function FarmDashboard({
 
     if (loginPinInput === expectedPin) {
       setAuthRole(loginRoleSelect);
-        try { localStorage.setItem('kamadhenu_login_role', loginRoleSelect === 'WORKER' ? 'STAFF' : 'OWNER'); } catch {} if (typeof onRoleChange === 'function') onRoleChange(loginRoleSelect);
+        if (typeof onRoleChange === 'function') onRoleChange(loginRoleSelect);
       setFailedAttempts(0);
       setLoginPinInput('');
       setActiveTab(loginRoleSelect === 'WORKER' ? 'ops' : 'dashboard');
@@ -302,13 +302,13 @@ export default function FarmDashboard({
     }
 
     try {
-      const savedFarms = JSON.parse(localStorage.getItem('kamadhenu_multi_farms_v2') || '[]');
+      const savedFarms = JSON.parse(null || '[]');
       const updatedFarms = savedFarms.map(f =>
         f.id === activeFarm.id
           ? { ...f, pin: newAdminPin, workerPin: isPaidPlan && newWorkerPin.length === 4 ? newWorkerPin : f.workerPin }
           : f
       );
-      localStorage.setItem('kamadhenu_multi_farms_v2', JSON.stringify(updatedFarms));
+
     } catch (err) {
       console.error('Failed to sync PIN to storage', err);
     }
@@ -326,7 +326,7 @@ export default function FarmDashboard({
   const [inventory, setInventory] = useState([]);
   useEffect(() => {
     try {
-      const saved = JSON.parse(localStorage.getItem(invStorageKey) || "null");
+      const saved = JSON.parse(null || "null");
       setInventory(Array.isArray(saved) ? saved : []);
     } catch {
       setInventory([]);
@@ -337,7 +337,7 @@ export default function FarmDashboard({
   const [editingInvDraft, setEditingInvDraft] = useState({ name: "", stock: "", ratePerUnit: "", unit: "kg" });
   useEffect(() => {
     try {
-      localStorage.setItem(invStorageKey, JSON.stringify(inventory));
+
     } catch {}
   }, [inventory, invStorageKey]);
 
@@ -598,7 +598,7 @@ const baseOverhead = inventoryCostTotal;
 
     const isEditing = Boolean(editingEmpId);
     if (!isEditing && employees.length >= planRules.maxStaff) {
-      showToast?.(`HRMS Limit! ${activeFarm.plan} plan allows max ${planRules.maxStaff} employees. Upgrade to GROWTH for unlimited staff.`);
+      showToast?.(`HRMS Limit! ${activeFarm.plan} plan allows max ${planRules.maxStaff} employees. Staff limit reached for current plan.`);
       return;
     }
 
@@ -860,7 +860,7 @@ const selectedProductObj = dairyProducts.find(p => p.id === newLogEntry.productI
             <>
               <span>Cows: <strong>{cows.length} / {planRules.maxCows}</strong></span>
               <span>•</span>
-              <span>Staff: <strong>{employees.length} / {planRules.maxStaff === 999 ? 'Unlimited' : planRules.maxStaff}</strong></span>
+              <span>Staff: <strong>{employees.length} / {planRules?.maxStaff}</strong></span>
             </>
           )}
         </div>
@@ -1461,7 +1461,7 @@ const selectedProductObj = dairyProducts.find(p => p.id === newLogEntry.productI
                 };
                 setCareLogs((prev) => {
                   const next = [entry, ...(Array.isArray(prev) ? prev : [])];
-                  try { localStorage.setItem("kamadhenu_cattle_care_logs_v1", JSON.stringify(next)); } catch {}
+
                   return next;
                 });
                 setCareForm((prev) => ({ ...prev, name: "", nextDueDate: "", notes: "" }));
@@ -1578,7 +1578,7 @@ const selectedProductObj = dairyProducts.find(p => p.id === newLogEntry.productI
                         onClick={() =>
                           setCareLogs((prev) => {
                             const next = (prev || []).filter((x) => x.id !== item.id);
-                            try { localStorage.setItem("kamadhenu_cattle_care_logs_v1", JSON.stringify(next)); } catch {}
+
                             return next;
                           })
                         }
@@ -1727,7 +1727,7 @@ const selectedProductObj = dairyProducts.find(p => p.id === newLogEntry.productI
                 <input type="tel" inputMode="numeric" maxLength={10} placeholder="Phone (10-digit)" value={newEmp.phone || ''} onChange={(e) => setNewEmp({...newEmp, phone: e.target.value.replace(/\D/g, '').slice(0, 10)})} className={`rounded-xl px-3 py-2 text-xs border ${inputClass}`} />
               <input required type="text" inputMode="numeric" maxLength={6} placeholder="4-Digit PIN" value={newEmp.pin || ""} onChange={(e) => setNewEmp({ ...newEmp, pin: e.target.value.replace(/\D/g, "").slice(0, 6) })} className={`rounded-xl px-3 py-2 text-xs border ${inputClass}`} />
                 <button type="submit" className="bg-emerald-600 text-white font-bold rounded-xl text-xs py-2">
-                  + Add Staff ({employees.length}/{planRules.maxStaff === 999 ? '∞' : planRules.maxStaff})
+                  + Add Staff ({employees.length}/{planRules?.maxStaff})
                 </button>
               </form>
 
