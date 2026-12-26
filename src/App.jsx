@@ -27,6 +27,18 @@ export default function App() {
   const [region, setRegion] = useState(() => detectDefaultRegion());
   const [dynamicPlans, setDynamicPlans] = useState(() => loadDynamicPlans());
   const [billingCycle, setBillingCycle] = useState('MONTHLY');
+  useEffect(() => {
+    let active = true;
+    fetch("/api/plans", { credentials: "include" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((json) => {
+        if (active && json?.ok && json.data && typeof setDynamicPlans === "function") {
+          setDynamicPlans(json.data);
+        }
+      })
+      .catch(() => {});
+    return () => { active = false; };
+  }, []);
 
   useEffect(() => {
     const syncPlans = () => setDynamicPlans(loadDynamicPlans());

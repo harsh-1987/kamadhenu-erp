@@ -53,3 +53,14 @@ export async function syncFarmToDb(farm) {
     console.warn("DB farm sync warning:", err.message);
   }
 }
+
+export function mergeFarmPayload(prevPayload = {}, patch = {}) {
+  const base = prevPayload && typeof prevPayload === "object" ? prevPayload : {};
+  const next = patch && typeof patch === "object" ? patch : {};
+  const merged = { ...base, ...next };
+  if (Array.isArray(base.cows) && (!Array.isArray(next.cows) || next.cows.length === 0) && next.__allowEmptyCows !== true) merged.cows = base.cows;
+  if (Array.isArray(base.vaccinations) && (!Array.isArray(next.vaccinations) || next.vaccinations.length === 0) && next.__allowEmptyVaccinations !== true) merged.vaccinations = base.vaccinations;
+  delete merged.__allowEmptyCows;
+  delete merged.__allowEmptyVaccinations;
+  return merged;
+}

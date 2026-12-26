@@ -3,6 +3,7 @@ import { fetchFarmsFromDb } from '../../services/farmSync';
 import { ShieldCheck, Smartphone, Mail, Clock, CreditCard, CheckCircle, ArrowLeft, Users } from 'lucide-react';
 import { PLAN_LIMITS } from '../../data/translations';
 import { AWS_APP_CONFIG } from '../../config/awsConfig';
+import { createPlanOrder, verifyPlanPayment } from "../../utils/billingClient.js";
 
 export default function RegistrationModal({ selectedPlan, onSuccess, onCancel, cardClass, inputClass }) {
   const [step, setStep] = useState(1); // 1: Details, 2: OTP Verify, 3: Razorpay Checkout

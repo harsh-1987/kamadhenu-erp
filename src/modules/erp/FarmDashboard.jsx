@@ -3,6 +3,8 @@ import {
   TrendingUp, ShieldCheck, Calculator, Users, Lock,
   Plus, Trash2, Eye, EyeOff, AlertTriangle, KeyRound, LogOut, Smartphone, RefreshCw, Wheat, Calendar
 } from 'lucide-react';
+import { useFarmEntitlements } from "../../hooks/useFarmEntitlements.js";
+import { handleEntitlementError } from "../../utils/billingClient.js";
 import { PLAN_LIMITS } from '../../data/translations';
 import { getEffectivePlanRules } from '../../config/planStore';
 import FeedAdvisor from './FeedAdvisor';
@@ -351,6 +353,7 @@ export default function FarmDashboard({
   try {
     const res = await fetch(url, {
       method: 'PUT',
+      credentials: 'include',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(patch),
     });
@@ -541,7 +544,7 @@ const handleAddStock = (e) => {
     ? inventory.reduce((sum, item) => sum + ((Number(item?.stock) || 0) * (Number(item?.ratePerUnit ?? item?.rate) || 0)), 0)
     : 0;
 const baseOverhead = inventoryCostTotal;
-  const netProfit = estMonthlyRev - totalSalaries - baseOverhead;
+  const netProfit = estMonthlyRev - totalSalaries - baseOverhead - totalvaccinationCost - totalVetExpense;
 
   const handleAddCow = (e) => {
     e.preventDefault();
@@ -1803,6 +1806,78 @@ const selectedProductObj = dairyProducts.find(p => p.id === newLogEntry.productI
           )}
         </div>
       )}
-    </div>
+    
+      {showDoctorModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
+          <div className="w-full max-w-md rounded-xl bg-white p-5 text-slate-900 shadow-xl">
+            <div className="mb-3 flex items-center justify-between">
+              <h3 className="text-lg font-bold">Add Doctor / Vet Expense</h3>
+              <button type="button" onClick={() => setShowDoctorModal(false)} className="text-sm font-semibold text-slate-500">✕</button>
+            </div>
+            <form onSubmit={handleAddDoctorExpense} className="space-y-3">
+              <select
+                value={doctorForm.cowId}
+                onChange={(e) => setDoctorForm((s) => ({ ...s, cowId: e.target.value }))}
+                className="w-full rounded border px-3 py-2 text-sm"
+              >
+                <option value="">General Herd / All Cows</option>
+                {(cows || []).map((c) => (
+                  <option key={c.id} value={c.id}>{c.name || c.tag || c.id}</option>
+                ))}
+              </select>
+              <input
+                type="text"
+                placeholder="Doctor / Clinic Name"
+                value={doctorForm.doctorName}
+                onChange={(e) => setDoctorForm((s) => ({ ...s, doctorName: e.target.value }))}
+                className="w-full rounded border px-3 py-2 text-sm"
+              />
+              <div className="grid grid-cols-2 gap-2">
+                <select
+                  value={doctorForm.visitType}
+                  onChange={(e) => setDoctorForm((s) => ({ ...s, visitType: e.target.value }))}
+                  className="rounded border px-3 py-2 text-sm"
+                >
+                  <option value="Consultation">Consultation</option>
+                  <option value="Medicine">Medicine</option>
+                  <option value="Emergency">Emergency</option>
+                </select>
+                <input
+                  type="number"
+                  min="1"
+                  step="any"
+                  required
+                  placeholder="Amount (₹)"
+                  value={doctorForm.cost}
+                  onChange={(e) => setDoctorForm((s) => ({ ...s, cost: e.target.value }))}
+                  className="rounded border px-3 py-2 text-sm"
+                />
+              </div>
+              <input
+                type="text"
+                placeholder="Notes (optional)"
+                value={doctorForm.notes}
+                onChange={(e) => setDoctorForm((s) => ({ ...s, notes: e.target.value }))}
+                className="w-full rounded border px-3 py-2 text-sm"
+              />
+              <div className="flex justify-end gap-2 pt-2">
+                <button type="button" onClick={() => setShowDoctorModal(false)} className="rounded border px-3 py-2 text-sm">Cancel</button>
+                <button type="submit" className="rounded bg-emerald-600 px-4 py-2 text-sm font-semibold text-white">Save Expense</button>
+              </div>
+            </form>
+            {(doctorExpenses || []).length > 0 && (
+              <div className="mt-4 max-h-40 overflow-y-auto border-t pt-2 space-y-1.5 text-xs">
+                {(doctorExpenses || []).map((d) => (
+                  <div key={d.id} className="flex items-center justify-between rounded bg-slate-50 px-2.5 py-1.5">
+                    <span><strong>{d.cowName}</strong> · {d.visitType} · ₹{d.cost}</span>
+                    <button type="button" onClick={() => handleDeleteDoctorExpense(d.id)} className="text-rose-600 font-semibold">Delete</button>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+</div>
   );
 }
